@@ -1043,12 +1043,14 @@ saveRDS(list(factors = factors, factor_window = factor_window, formation_counts 
 if (nrow(formation_counts) == 0) {
   cat("No June formation rows yet — price/fundamentals cache is still incomplete.\n")
 } else {
+  # Display only: omit years with no usable B/M, OP, or Inv (do not alter formation_counts)
   formation_counts %>%
+    filter(!(n_BM == 0 & n_OP == 0 & n_Inv == 0)) %>%
     kable(caption = "June formation counts by year (price screen; B/M, OP, Inv exclude banks and missing characteristics).")
 }
 ```
 
-Yahoo’s annual history is short. We start the sample at the first July whose June formation has a usable number of firms (here, at least `r min_n` stocks with size and B/M, and with OP). We do not force an earlier start with empty portfolios. Investment is the binding constraint: the June 2022 formation has no usable investment observations, so the five-factor sample begins in July 2023.
+Yahoo’s annual history is short. We start the sample at the first July whose June formation has a usable number of firms (here, at least `r min_n` stocks with size and B/M, and with OP). We do not force an earlier start with empty portfolios. Years 2018–2021 are omitted from the table because Yahoo’s annual accounts yield no usable B/M, profitability, or investment observations then. Investment is the binding constraint: the June 2022 formation has no usable investment observations, so the five-factor sample begins in July 2023.
 
 ```{r op-method-counts}
 if (nrow(op_counts)) {
