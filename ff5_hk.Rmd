@@ -1,6 +1,6 @@
 ---
 title: "A Hong Kong Five-Factor Asset Pricing Model: Public-Data Replication of Fama and French (2015)"
-author: "Professional R Programmer"
+author: "Fan King Yeung Ivan"
 date: "`r format(Sys.Date(), '%d %B %Y')`"
 output:
   html_document:
