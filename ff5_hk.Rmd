@@ -1,0 +1,1305 @@
+---
+title: "A Hong Kong Five-Factor Asset Pricing Model: Public-Data Replication of Fama and French (2015)"
+author: "Professional R Programmer"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float: true
+    number_sections: true
+    self_contained: true
+---
+
+```{css footer-style, echo=FALSE}
+footer.site-footer {
+  margin-top: 3rem;
+  padding: 1.25rem 0 1rem;
+  border-top: 1px solid #ddd;
+  font-size: 0.95rem;
+  color: #333;
+  text-align: center;
+}
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE, message = FALSE, warning = FALSE,
+  fig.width = 8, fig.height = 4.5, dpi = 120
+)
+options(dplyr.summarise.inform = FALSE)
+
+library(tidyverse)
+library(readxl)
+library(jsonlite)
+library(httr)
+library(lubridate)
+library(scales)
+library(knitr)
+
+# Project root = folder containing this Rmd (portable across machines)
+ROOT <- tryCatch({
+  inp <- knitr::current_input(dir = TRUE)
+  if (!is.null(inp) && nzchar(inp)) normalizePath(inp, winslash = "/", mustWork = FALSE) else NULL
+}, error = function(e) NULL)
+if (is.null(ROOT) || !nzchar(ROOT) || !dir.exists(ROOT)) {
+  # rmarkdown::render() usually sets wd to the Rmd directory
+  ROOT <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
+}
+CACHE <- file.path(ROOT, "cache")
+dir.create(file.path(CACHE, "prices"), FALSE, TRUE)
+dir.create(file.path(CACHE, "fundamentals"), FALSE, TRUE)
+dir.create(file.path(CACHE, "meta"), FALSE, TRUE)
+
+`%||%` <- function(a, b) if (!is.null(a)) a else b
+
+YAHOO_UA <- "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+# Hard curl timeouts in the same config as the cookie jar, plus a low-speed
+# abort so a stalled Yahoo socket cannot hang the knit indefinitely.
+yahoo_config <- function(cookie_jar = NULL) {
+  opts <- list(
+    connecttimeout = 20,
+    timeout = 45,
+    low_speed_limit = 1,
+    low_speed_time = 20
+  )
+  if (!is.null(cookie_jar)) {
+    opts$cookiejar <- cookie_jar
+    opts$cookiefile <- cookie_jar
+  }
+  do.call(httr::config, opts)
+}
+
+yahoo_get <- function(url, cookie_jar = NULL, retries = 3) {
+  for (i in seq_len(retries)) {
+    resp <- tryCatch(
+      GET(url, user_agent(YAHOO_UA), yahoo_config(cookie_jar)),
+      error = function(e) NULL
+    )
+    if (!is.null(resp) && status_code(resp) == 200) return(resp)
+    # 404 is a final miss for this URL; do not retry or keep hitting Yahoo
+    if (!is.null(resp) && status_code(resp) == 404) return(resp)
+    if (!is.null(resp) && status_code(resp) %in% c(429, 500, 502, 503)) Sys.sleep(2 * i)
+    else Sys.sleep(0.5 * i)
+  }
+  resp
+}
+
+yahoo_session <- local({
+  state <- new.env(parent = emptyenv())
+  state$jar <- NULL
+  state$crumb <- NULL
+  function(force = FALSE) {
+    if (!force && !is.null(state$crumb) && !is.null(state$jar)) {
+      return(list(jar = state$jar, crumb = state$crumb))
+    }
+    last_status <- NA_integer_
+    for (attempt in 1:6) {
+      jar <- tempfile(fileext = ".cookies")
+      try(yahoo_get("https://fc.yahoo.com", jar), silent = TRUE)
+      Sys.sleep(0.5 * attempt)
+      resp <- yahoo_get("https://query2.finance.yahoo.com/v1/test/getcrumb", jar)
+      if (is.null(resp) || status_code(resp) != 200) {
+        resp <- yahoo_get("https://query1.finance.yahoo.com/v1/test/getcrumb", jar)
+      }
+      if (!is.null(resp) && status_code(resp) == 200) {
+        crumb <- content(resp, as = "text", encoding = "UTF-8")
+        if (nzchar(crumb) && !grepl("<html", crumb, ignore.case = TRUE)) {
+          state$jar <- jar
+          state$crumb <- crumb
+          return(list(jar = state$jar, crumb = state$crumb))
+        }
+      }
+      last_status <- if (is.null(resp)) NA_integer_ else status_code(resp)
+      Sys.sleep(2 * attempt)
+    }
+    stop("Could not obtain Yahoo crumb (last status ", last_status, ")")
+  }
+})
+
+cache_ok <- function(path, min_size = 100) {
+  file.exists(path) && !is.na(file.info(path)$size) && file.info(path)$size >= min_size
+}
+
+# A cached Yahoo error stub such as {"ticker":"...","error":404} is a final miss
+# for any ticker (including names that 404 in a later knit). Transient statuses
+# (429, 5xx, timeouts written as error 0) stay retryable because they fail this test
+# and are usually under min_size, so cache_ok is also FALSE.
+cache_is_final_miss <- function(path) {
+  if (!file.exists(path) || is.na(file.info(path)$size) || file.info(path)$size < 1) {
+    return(FALSE)
+  }
+  j <- tryCatch(fromJSON(path, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(j) || is.null(j$error)) return(FALSE)
+  identical(as.integer(j$error)[1], 404L)
+}
+
+cache_ready <- function(path, min_size = 100) {
+  cache_ok(path, min_size) || cache_is_final_miss(path)
+}
+```
+
+# Introduction
+
+Fama and French (2015) extend the three-factor model with profitability (RMW) and investment (CMA) factors and show that, in U.S. data, the five-factor model absorbs much of the pattern in average returns related to size, book-to-market, operating profitability, and investment. This note constructs the analogous **2×3 value-weighted** factors for **Hong Kong HKD Main Board ordinary shares** using only public data: the current HKEX List of Securities, Yahoo Finance prices and annual accounts, and HKMA 1-month HIBOR as the risk-free rate.
+
+The goal is a transparent, reproducible first pass—not a Compustat-quality point-in-time panel. Survivorship bias from the current-list universe, a short Yahoo financial history, and coverage gaps are first-order limitations and are disclosed throughout.
+
+In the complete five-factor sample of 41 months, from July 2023 to November 2026, the value, profitability, and investment premia are positive but not conventionally significant, the size premium is about zero, and the five-factor model leaves a significant negative alpha for small high book-to-market stocks. A joint GRS test on the 2×3 size–B/M portfolios is not identified, because those portfolios also define HML. These patterns are a first pass only.
+
+# Data and sample
+
+## Universe: current HKEX Main Board (HKD)
+
+```{r hkex-universe}
+hkex_path <- file.path(CACHE, "ListOfSecurities.xlsx")
+if (!file.exists(hkex_path)) {
+  url <- "https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx"
+  resp <- GET(url, user_agent(YAHOO_UA), timeout(120), write_disk(hkex_path, overwrite = TRUE))
+  if (status_code(resp) != 200) {
+    download.file(url, hkex_path, mode = "wb", quiet = TRUE)
+  }
+}
+
+hkex_raw <- read_excel(hkex_path, sheet = "ListOfSecurities", skip = 2)
+universe <- hkex_raw %>%
+  filter(
+    Category == "Equity",
+    `Sub-Category` == "Equity Securities (Main Board)",
+    `Trading Currency` == "HKD"
+  ) %>%
+  transmute(
+    stock_code = `Stock Code`,
+    name = `Name of Securities`,
+    ticker = sprintf("%04d.HK", as.integer(`Stock Code`)),
+    isin = ISIN,
+    is_wvr = str_detect(name, "-W$"),
+    is_biotech_b = str_detect(name, "-B$"),
+    # true dual-class ordinary lines (plan: SWIRE PACIFIC A/B)
+    dual_family = case_when(
+      str_detect(name, "^SWIRE PACIFIC [AB]$") ~ "SWIRE_PACIFIC",
+      TRUE ~ NA_character_
+    )
+  )
+
+n_universe <- nrow(universe)
+saveRDS(universe, file.path(CACHE, "meta", "universe.rds"))
+write_json(universe$ticker, file.path(CACHE, "meta", "tickers.json"))
+```
+
+We download the HKEX [List of Securities](https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx) (sheet `ListOfSecurities`, header on row 3) and keep rows with `Category == "Equity"`, `Sub-Category == "Equity Securities (Main Board)"`, and `Trading Currency == "HKD"`. That filter drops GEM, warrants, CBBCs, ETFs, REITs, debt, investment companies, depositary receipts, trading-only lines, and RMB counters.
+
+**As of this knit, the filter yields `r format(n_universe, big.mark=",")` HKD Main Board equity lines.** Yahoo tickers are formed by padding the numeric stock code to four digits and appending `.HK` (e.g. code 5 → `0005.HK`).
+
+**Primary ordinary share.** We keep H-shares, weighted-voting-rights names ending `-W`, and Chapter 18A biotech names ending `-B` (the `-B` suffix is not a dual-class B share). For true dual-class ordinary lines of the same issuer (SWIRE PACIFIC A and B), we keep only the class with larger June market equity in each formation year. Otherwise one primary line per firm.
+
+**Critical bias.** This is a *currently listed* sample. Delisted and failed firms are missing, so average returns are biased upward and the sample is not point-in-time. Compustat-quality listing histories and delisting returns are out of scope for this pass.
+
+## Prices and market equity (Yahoo Finance)
+
+```{r price-helpers}
+parse_price_json <- function(path, ticker) {
+  j <- tryCatch(fromJSON(path, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(j) || !is.null(j$error) || is.null(j$chart$result) || length(j$chart$result) == 0)
+    return(NULL)
+  r <- j$chart$result[[1]]
+  ts <- unlist(r$timestamp)
+  if (length(ts) == 0) return(NULL)
+  q <- r$indicators$quote[[1]]
+  adj <- r$indicators$adjclose[[1]]$adjclose
+  nul_num <- function(x) {
+    as.numeric(vapply(x, function(z) if (is.null(z)) NA_real_ else z, numeric(1)))
+  }
+  daily <- tibble(
+    date = as.Date(as.POSIXct(ts, origin = "1970-01-01", tz = "Asia/Hong_Kong")),
+    close = nul_num(q$close),
+    adj_close = nul_num(adj),
+    volume = nul_num(q$volume)
+  ) %>% filter(!is.na(adj_close))
+  if (nrow(daily) == 0) return(NULL)
+  daily %>%
+    mutate(ym = format(date, "%Y-%m")) %>%
+    group_by(ym) %>%
+    summarise(
+      date = max(date),
+      close = last(close[!is.na(close)]),
+      adj_close = last(adj_close),
+      volume = sum(volume, na.rm = TRUE),
+      n_days = n(),
+      .groups = "drop"
+    ) %>%
+    mutate(ticker = ticker) %>%
+    select(ticker, date, close, adj_close, volume, n_days)
+}
+
+# Prefer cache; optionally fetch a missing ticker via chart API (documented alternative to yfR)
+fetch_price_if_needed <- function(ticker) {
+  path <- file.path(CACHE, "prices", paste0(ticker, ".json"))
+  if (!cache_ready(path)) {
+    url <- sprintf(
+      "https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1d&period1=1514764800&period2=%d&includeAdjustedClose=true",
+      URLencode(ticker, TRUE), as.integer(Sys.time())
+    )
+    resp <- yahoo_get(url)
+    if (!is.null(resp) && status_code(resp) == 200) {
+      writeBin(content(resp, as = "raw"), path)
+    } else if (!is.null(resp) && status_code(resp) == 404) {
+      writeLines(toJSON(list(ticker = ticker, error = 404), auto_unbox = TRUE), path)
+      return(NULL)
+    } else {
+      return(NULL)
+    }
+    Sys.sleep(0.08)
+  }
+  parse_price_json(path, ticker)
+}
+```
+
+Yahoo Finance is the price source. We use Yahoo’s public chart API via `httr`/`jsonlite` (same underlying feed as `quantmod::getSymbols(..., src = "yahoo")`; a documented alternative when `yfR` is unavailable)—and state that choice here.
+
+- **Monthly return:** last available adjusted close in month $t$ divided by last available adjusted close in month $t-1$, minus one (dividends and splits handled via adjusted prices).
+- **Market equity (ME):** month-end *raw* (unadjusted) close × shares outstanding, in HKD. We do not multiply adjusted price by shares.
+- **Shares outstanding:** from Yahoo `defaultKeyStatistics` when available; otherwise the latest `annualShareIssued`. Shares are therefore **stale within the year**; we disclose that limitation.
+
+Caches are stored under `cache/prices/` by ticker so re-knits do not re-download.
+
+```{r load-prices}
+tickers <- universe$ticker
+# Optional smoke-test cap: Sys.setenv(FF5_MAX_TICKERS = "50") before knitting
+max_tickers <- suppressWarnings(as.integer(Sys.getenv("FF5_MAX_TICKERS", unset = "")))
+if (!is.na(max_tickers) && max_tickers > 0) {
+  tickers <- head(tickers, max_tickers)
+  message("FF5_MAX_TICKERS=", max_tickers, " — using ", length(tickers), " tickers")
+}
+
+# Download any missing price caches, then parse (rate limit inside fetch_price_if_needed)
+price_list <- vector("list", length(tickers))
+price_fail <- character()
+for (i in seq_along(tickers)) {
+  tt <- tickers[[i]]
+  parsed <- tryCatch(fetch_price_if_needed(tt), error = function(e) NULL)
+  if (is.null(parsed) || nrow(parsed) == 0) {
+    price_fail <- c(price_fail, tt)
+  } else {
+    price_list[[i]] <- parsed
+  }
+  if (i == 1 || i == length(tickers) || i %% 25 == 0) {
+    message("prices ", i, "/", length(tickers), " at ", format(Sys.time(), "%H:%M:%S"))
+    flush.console()
+  }
+}
+monthly_px <- bind_rows(price_list) %>%
+  arrange(ticker, date) %>%
+  group_by(ticker) %>%
+  mutate(
+    ret = adj_close / lag(adj_close) - 1,
+    month = floor_date(date, "month")
+  ) %>%
+  ungroup()
+
+n_px_tickers <- n_distinct(monthly_px$ticker)
+n_px_fail <- length(price_fail)
+```
+
+**Price coverage in this knit:** `r format(n_px_tickers, big.mark=",")` tickers with usable monthly series; `r format(n_px_fail, big.mark=",")` tickers not yet in cache or failed. Failures are skipped—no returns are invented.
+
+## Annual accounts (Yahoo Finance)
+
+```{r fund-helpers}
+parse_fund_json <- function(path, ticker) {
+  j <- tryCatch(fromJSON(path, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(j) || !is.null(j$error) || is.null(j$timeseries$result)) return(NULL)
+  results <- j$timeseries$result
+  if (length(results) == 0) return(NULL)
+  rows <- list()
+  for (block in results) {
+    keys <- setdiff(names(block), c("meta", "timestamp"))
+    for (k in keys) {
+      items <- block[[k]]
+      if (is.null(items)) next
+      for (it in items) {
+        if (is.null(it) || is.null(it$asOfDate)) next
+        rows[[length(rows) + 1]] <- tibble(
+          ticker = ticker,
+          as_of_date = as.Date(it$asOfDate),
+          fiscal_year = year(as.Date(it$asOfDate)),
+          field = k,
+          value = if (is.null(it$reportedValue$raw)) NA_real_ else as.numeric(it$reportedValue$raw),
+          currency = if (is.null(it$currencyCode)) NA_character_ else it$currencyCode
+        )
+      }
+    }
+  }
+  if (!length(rows)) return(NULL)
+  bind_rows(rows)
+}
+
+parse_profile_json <- function(path, ticker) {
+  j <- tryCatch(fromJSON(path, simplifyVector = FALSE), error = function(e) NULL)
+  if (is.null(j) || !is.null(j$error) || is.null(j$quoteSummary$result) ||
+      length(j$quoteSummary$result) == 0) {
+    return(tibble(ticker = ticker, sector = NA_character_, industry = NA_character_,
+                  shares_outstanding = NA_real_))
+  }
+  r <- j$quoteSummary$result[[1]]
+  ap <- r$assetProfile %||% list()
+  dks <- r$defaultKeyStatistics %||% list()
+  tibble(
+    ticker = ticker,
+    sector = ap$sector %||% NA_character_,
+    industry = ap$industry %||% NA_character_,
+    shares_outstanding = if (is.null(dks$sharesOutstanding$raw)) NA_real_
+      else as.numeric(dks$sharesOutstanding$raw)
+  )
+}
+
+FUND_TYPES <- paste(
+  c(
+    "annualTotalRevenue", "annualCostOfRevenue",
+    "annualSellingGeneralAndAdministration", "annualInterestExpense",
+    "annualOperatingIncome", "annualStockholdersEquity",
+    "annualTotalAssets", "annualShareIssued"
+  ),
+  collapse = ","
+)
+
+fetch_fund_if_needed <- function(ticker) {
+  path <- file.path(CACHE, "fundamentals", paste0(ticker, ".json"))
+  if (!cache_ready(path)) {
+    sess <- yahoo_session()
+    url <- sprintf(
+      "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/%s?type=%s&period1=1400000000&period2=%d&crumb=%s",
+      URLencode(ticker, TRUE), FUND_TYPES, as.integer(Sys.time()) + 86400,
+      URLencode(sess$crumb, TRUE)
+    )
+    resp <- yahoo_get(url, sess$jar)
+    if (!is.null(resp) && status_code(resp) == 401) {
+      sess <- yahoo_session(force = TRUE)
+      url <- sprintf(
+        "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/%s?type=%s&period1=1400000000&period2=%d&crumb=%s",
+        URLencode(ticker, TRUE), FUND_TYPES, as.integer(Sys.time()) + 86400,
+        URLencode(sess$crumb, TRUE)
+      )
+      resp <- yahoo_get(url, sess$jar)
+    }
+    if (!is.null(resp) && status_code(resp) == 200) {
+      writeBin(content(resp, as = "raw"), path)
+    } else {
+      writeLines(toJSON(list(ticker = ticker, error = if (is.null(resp)) 0 else status_code(resp)), auto_unbox = TRUE), path)
+      Sys.sleep(0.15)
+      return(NULL)
+    }
+    Sys.sleep(0.12)
+  }
+  parse_fund_json(path, ticker)
+}
+
+fetch_profile_if_needed <- function(ticker) {
+  path <- file.path(CACHE, "meta", paste0(ticker, ".profile.json"))
+  if (!cache_ready(path)) {
+    sess <- yahoo_session()
+    url <- sprintf(
+      "https://query2.finance.yahoo.com/v10/finance/quoteSummary/%s?modules=assetProfile,defaultKeyStatistics&crumb=%s",
+      URLencode(ticker, TRUE), URLencode(sess$crumb, TRUE)
+    )
+    resp <- yahoo_get(url, sess$jar)
+    if (!is.null(resp) && status_code(resp) == 401) {
+      sess <- yahoo_session(force = TRUE)
+      url <- sprintf(
+        "https://query2.finance.yahoo.com/v10/finance/quoteSummary/%s?modules=assetProfile,defaultKeyStatistics&crumb=%s",
+        URLencode(ticker, TRUE), URLencode(sess$crumb, TRUE)
+      )
+      resp <- yahoo_get(url, sess$jar)
+    }
+    if (!is.null(resp) && status_code(resp) == 200) {
+      writeBin(content(resp, as = "raw"), path)
+    } else {
+      writeLines(toJSON(list(ticker = ticker, error = if (is.null(resp)) 0 else status_code(resp)), auto_unbox = TRUE), path)
+      Sys.sleep(0.15)
+      return(tibble(ticker = ticker, sector = NA_character_, industry = NA_character_,
+                    shares_outstanding = NA_real_))
+    }
+    Sys.sleep(0.12)
+  }
+  parse_profile_json(path, ticker)
+}
+```
+
+```{r load-fundamentals}
+# Download missing fundamentals and profiles for the working ticker set
+fund_list <- vector("list", length(tickers))
+profile_list <- vector("list", length(tickers))
+for (i in seq_along(tickers)) {
+  tt <- tickers[[i]]
+  fund_list[[i]] <- tryCatch(fetch_fund_if_needed(tt), error = function(e) NULL)
+  profile_list[[i]] <- tryCatch(fetch_profile_if_needed(tt), error = function(e) {
+    tibble(ticker = tt, sector = NA_character_, industry = NA_character_,
+           shares_outstanding = NA_real_)
+  })
+  if (i == 1 || i == length(tickers) || i %% 10 == 0) {
+    message("fundamentals/profiles ", i, "/", length(tickers), " at ", format(Sys.time(), "%H:%M:%S"))
+    flush.console()
+  }
+}
+fund_long <- bind_rows(fund_list)
+profiles <- bind_rows(profile_list)
+if (nrow(profiles) == 0) {
+  profiles <- tibble(ticker = character(), sector = character(), industry = character(),
+                     shares_outstanding = double())
+}
+
+# Wide annual fundamentals
+needed_f <- c("annualTotalRevenue", "annualCostOfRevenue",
+              "annualSellingGeneralAndAdministration", "annualInterestExpense",
+              "annualOperatingIncome", "annualStockholdersEquity",
+              "annualTotalAssets", "annualShareIssued")
+
+if (nrow(fund_long) == 0) {
+  fund_wide <- tibble(
+    ticker = character(), as_of_date = as.Date(character()), fiscal_year = integer()
+  )
+} else {
+  long2 <- fund_long %>%
+    group_by(ticker, as_of_date, fiscal_year, field) %>%
+    summarise(
+      value = first(value),
+      currency = {
+        cc <- currency[!is.na(currency)]
+        if (length(cc)) cc[1] else NA_character_
+      },
+      .groups = "drop"
+    )
+  vals <- long2 %>%
+    select(ticker, as_of_date, fiscal_year, field, value) %>%
+    pivot_wider(names_from = field, values_from = value)
+  ccys <- long2 %>%
+    select(ticker, as_of_date, fiscal_year, field, currency) %>%
+    pivot_wider(names_from = field, values_from = currency, names_prefix = "ccy_")
+  fund_wide <- vals %>% left_join(ccys, by = c("ticker", "as_of_date", "fiscal_year"))
+}
+
+for (f in needed_f) {
+  if (!f %in% names(fund_wide)) fund_wide[[f]] <- if (nrow(fund_wide)) NA_real_ else numeric()
+  ccy <- paste0("ccy_", f)
+  if (!ccy %in% names(fund_wide)) fund_wide[[ccy]] <- if (nrow(fund_wide)) NA_character_ else character()
+}
+
+n_fund_tickers <- n_distinct(fund_wide$ticker)
+n_profile <- n_distinct(profiles$ticker)
+```
+
+Annual income-statement and balance-sheet items come from Yahoo’s fundamentals-timeseries API. Mapping:
+
+| Concept | Yahoo field(s) |
+|---------|----------------|
+| Book equity (BE) | `annualStockholdersEquity` (require BE > 0 for B/M; never impute) |
+| Total assets (AT) | `annualTotalAssets` |
+| Revenue, COGS, SG&A, interest | `annualTotalRevenue`, `annualCostOfRevenue`, `annualSellingGeneralAndAdministration`, `annualInterestExpense` |
+| Operating income (fallback) | `annualOperatingIncome` |
+
+**Operating profitability (OP), Fama and French (2015):**
+$$\mathrm{OP} = (\mathrm{Revenue} - \mathrm{COGS} - \mathrm{SG\&A} - \mathrm{Interest}) / \mathrm{BE}.$$
+If COGS, SG&A, or interest is missing, we fall back to $\mathrm{Operating\ income} / \mathrm{BE}$ and count primary vs fallback firms.
+
+**Investment (Inv):**
+$$\mathrm{Inv} = (\mathrm{AT}_{t-1} - \mathrm{AT}_{t-2}) / \mathrm{AT}_{t-2}.$$
+
+**Fiscal timing:** accounts for fiscal years ending in calendar year $t-1$ are used for June of year $t$ sorts and for returns from July $t$ through June $t+1$.
+
+**Coverage in this knit:** `r format(n_fund_tickers, big.mark=",")` tickers with at least one annual fundamentals record; `r format(n_profile, big.mark=",")` with profile/shares metadata. A Yahoo HTTP 404 is cached as a final miss for that ticker—prices, fundamentals, or profiles—and is not retried on later knits; it is treated as a coverage gap. The rule is not limited to the names that 404 in this run.
+
+## Risk-free rate: HKMA 1-month HIBOR
+
+```{r hibor}
+hibor_path <- file.path(CACHE, "meta", "hibor.rds")
+if (!file.exists(hibor_path)) {
+  rows <- list()
+  offset <- 0
+  pagesize <- 500
+  repeat {
+    url <- sprintf(
+      "https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/er-ir/hk-interbank-ir-daily?offset=%d&pagesize=%d",
+      offset, pagesize
+    )
+    raw <- content(GET(url, timeout(60)), as = "text", encoding = "UTF-8")
+    parsed <- fromJSON(raw, simplifyDataFrame = TRUE)
+    recs <- parsed$result$records
+    if (is.null(recs) || nrow(recs) == 0) break
+    rows[[length(rows) + 1]] <- recs
+    if (nrow(recs) < pagesize) break
+    offset <- offset + pagesize
+  }
+  hibor_dl <- bind_rows(rows) %>%
+    transmute(date = as.Date(end_of_day), ir_1m = as.numeric(ir_1m)) %>%
+    filter(!is.na(ir_1m)) %>%
+    arrange(date)
+  saveRDS(hibor_dl, hibor_path)
+}
+hibor <- readRDS(hibor_path)
+
+# RF in month t = last 1m HIBOR on or before previous month-end, /100/12
+month_ends <- seq(floor_date(min(hibor$date), "month"),
+                  floor_date(max(hibor$date), "month"), by = "month")
+rf_tbl <- tibble(month = month_ends) %>%
+  mutate(
+    prev_month_end = month + months(1) - days(1) - months(1),
+    # previous calendar month-end
+    prev_me = ceiling_date(month, "month") - days(1) - months(1)
+  )
+# clearer: for calendar month t (represented as first of month), prev month-end is last day of month t-1
+rf_monthly <- tibble(month = month_ends) %>%
+  mutate(prev_month_end = month - days(1)) %>%
+  rowwise() %>%
+  mutate(
+    ir = {
+      d <- hibor %>% filter(date <= prev_month_end) %>% slice_tail(n = 1)
+      if (nrow(d) == 0) NA_real_ else d$ir_1m
+    }
+  ) %>%
+  ungroup() %>%
+  mutate(rf = ir / 100 / 12) %>%
+  select(month, rf, ir_1m_prev = ir)
+
+rf_range <- range(hibor$date)
+```
+
+We use the HKMA public API for daily Hong Kong interbank rates ([documentation](https://apidocs.hkma.gov.hk/documentation/market-data-and-statistics/monthly-statistical-bulletin/er-ir/hk-interbank-ir-daily/)), field `ir_1m`, paginated with `offset`/`pagesize`. For the risk-free return in calendar month $t$, we take the last available 1-month HIBOR on or before the previous month-end and convert to a monthly rate as $r/100/12$ (simple conversion, common in the empirical asset-pricing literature). **We do not use the Hang Seng Index as the market or as a risk-free proxy.** HIBOR history in cache runs from `r rf_range[1]` to `r rf_range[2]`.
+
+## FX conversion for book equity
+
+```{r fx}
+parse_fx <- function(path, name) {
+  j <- fromJSON(path, simplifyVector = FALSE)
+  r <- j$chart$result[[1]]
+  ts <- unlist(r$timestamp)
+  cl <- r$indicators$quote[[1]]$close
+  tibble(
+    date = as.Date(as.POSIXct(ts, origin = "1970-01-01", tz = "UTC")),
+    fx = as.numeric(vapply(cl, function(z) if (is.null(z)) NA_real_ else z, numeric(1)))
+  ) %>% filter(!is.na(fx)) %>% mutate(pair = name)
+}
+
+fetch_fx_if_needed <- function(yahoo_symbol, cache_name) {
+  path <- file.path(CACHE, "meta", paste0(cache_name, ".json"))
+  if (!cache_ok(path)) {
+    url <- sprintf(
+      "https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1d&period1=1400000000&period2=%d",
+      URLencode(yahoo_symbol, TRUE), as.integer(Sys.time())
+    )
+    resp <- yahoo_get(url)
+    if (is.null(resp) || status_code(resp) != 200) {
+      stop("FX download failed for ", yahoo_symbol)
+    }
+    writeBin(content(resp, as = "raw"), path)
+    Sys.sleep(0.2)
+  }
+  path
+}
+
+usdhkd <- parse_fx(fetch_fx_if_needed("USDHKD=X", "USDHKD"), "USD")
+cnyhkd <- parse_fx(fetch_fx_if_needed("CNYHKD=X", "CNYHKD"), "CNY")
+fx_daily <- bind_rows(usdhkd, cnyhkd)
+
+fx_to_hkd <- function(value, currency, on_date) {
+  currency <- toupper(currency %||% "HKD")
+  if (is.na(value)) return(NA_real_)
+  if (currency %in% c("HKD", "HK$")) return(value)
+  pair <- if (currency == "USD") "USD" else if (currency == "CNY") "CNY" else NA_character_
+  if (is.na(pair)) return(NA_real_)  # leave unconverted; will drop from B/M
+  series <- fx_daily %>% filter(pair == !!pair, date <= on_date) %>% slice_tail(n = 1)
+  if (nrow(series) == 0) return(NA_real_)
+  value * series$fx[1]
+}
+```
+
+Yahoo annual equity can be in HKD, CNY, or USD. Ratios OP and Inv cancel currency within a firm-year; **B/M requires BE and ME in the same units**. We convert BE to HKD using Yahoo FX (`USDHKD=X`, `CNYHKD=X`) as of the fiscal year-end date. Other currencies are left missing for B/M.
+
+# Methodology
+
+## Screens (June formation)
+
+Following Fama and French (2015) timing with HK adaptations:
+
+1. Valid June month-end price and positive June volume.
+2. June raw close ≥ HK\$1 for eligibility in the 2×3 *characteristic* sorts (the floor does not by itself drop a stock from the market return if it has ME and a return).
+3. Positive book equity for B/M.
+4. **Banks** (Yahoo industry matching `^Banks`) stay in the value-weighted market return but are **excluded** from B/M, OP, and Inv sorts and those breakpoint samples. Chapter 18A `-B` and WVR `-W` are not treated as banks. Insurers remain in the sorts unless classified as banks.
+5. A stock-month enters a value-weighted portfolio only if that month’s return and prior month-end ME are non-missing. Returns are never imputed.
+
+## Breakpoints and 2×3 portfolios
+
+Rebalance at end of June. Let the **large-stock group** be stocks with June ME at or above the median June ME of sort-eligible stocks (after the June price/trading screen; for B/M, OP, Inv breakpoints also drop banks and stocks missing that characteristic). Tiny names do not set cutoffs.
+
+- **Size:** median June ME of the large-stock group → Small / Big.
+- **B/M, OP, Inv:** 30th and 70th percentiles in the large-stock group → Low/Neutral/High (B/M), Weak/Neutral/Robust (OP), Conservative/Neutral/Aggressive (Inv; low investment = Conservative).
+
+Independent 2×3 intersections, value-weighted with prior month-end ME (June ME for the first month after formation), held July–June.
+
+## Factor definitions (Fama and French 2015)
+
+- **Mkt–RF:** value-weighted return of all sample stocks with ME and a return (banks included), minus monthly HIBOR.
+- **SMB** $= (\mathrm{SMB}_{B/M} + \mathrm{SMB}_{OP} + \mathrm{SMB}_{Inv})/3$, where each $\mathrm{SMB}_{x}$ is the average of the three small portfolios minus the average of the three big portfolios in that 2×3.
+- **HML** $= (\mathrm{SH}+\mathrm{BH})/2 - (\mathrm{SL}+\mathrm{BL})/2$
+- **RMW** $= (\mathrm{SR}+\mathrm{BR})/2 - (\mathrm{SW}+\mathrm{BW})/2$
+- **CMA** $= (\mathrm{SC}+\mathrm{BC})/2 - (\mathrm{SA}+\mathrm{BA})/2$
+
+Empty portfolios are documented; we do not invent returns.
+
+```{r build-characteristics}
+# Shares: profile first, else latest annualShareIssued
+shares_annual <- fund_wide %>%
+  select(ticker, as_of_date, annualShareIssued) %>%
+  filter(!is.na(annualShareIssued)) %>%
+  group_by(ticker) %>%
+  slice_max(as_of_date, n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  select(ticker, shares_from_annual = annualShareIssued)
+
+shares_tbl <- profiles %>%
+  select(ticker, shares_outstanding, industry, sector) %>%
+  full_join(shares_annual, by = "ticker") %>%
+  mutate(
+    shares = coalesce(shares_outstanding, shares_from_annual),
+    is_bank = !is.na(industry) & str_detect(industry, regex("^Banks", ignore_case = TRUE))
+  )
+
+# Monthly panel with ME
+panel <- monthly_px %>%
+  left_join(shares_tbl %>% select(ticker, shares, is_bank, industry, sector), by = "ticker") %>%
+  left_join(universe %>% select(ticker, name, dual_family, is_wvr, is_biotech_b), by = "ticker") %>%
+  mutate(
+    me = close * shares,
+    me = if_else(is.finite(me) & me > 0, me, NA_real_)
+  )
+
+# Annual characteristics by fiscal year
+chars <- fund_wide %>%
+  mutate(
+    BE_raw = annualStockholdersEquity,
+    AT = annualTotalAssets,
+    rev = annualTotalRevenue,
+    cogs = annualCostOfRevenue,
+    sga = annualSellingGeneralAndAdministration,
+    intexp = annualInterestExpense,
+    opinc = annualOperatingIncome,
+    be_ccy = coalesce(ccy_annualStockholdersEquity, ccy_annualTotalAssets, "HKD")
+  )
+if (nrow(chars) == 0) {
+  chars$BE <- numeric()
+} else {
+  chars$BE <- pmap_dbl(list(chars$BE_raw, chars$be_ccy, chars$as_of_date), fx_to_hkd)
+}
+
+chars <- chars %>%
+  mutate(
+    primary_op_num = rev - cogs - sga - abs(intexp),
+    can_primary_op = !is.na(rev) & !is.na(cogs) & !is.na(sga) & !is.na(intexp) &
+      !is.na(BE_raw) & BE_raw > 0,
+    OP_primary = if_else(can_primary_op, primary_op_num / BE_raw, NA_real_),
+    OP_fallback = if_else(!is.na(opinc) & !is.na(BE_raw) & BE_raw > 0, opinc / BE_raw, NA_real_),
+    OP = coalesce(OP_primary, OP_fallback),
+    op_method = case_when(
+      !is.na(OP_primary) ~ "primary",
+      !is.na(OP_fallback) ~ "fallback",
+      TRUE ~ NA_character_
+    ),
+    BM = if_else(!is.na(BE) & BE > 0, BE, NA_real_)  # ME joined at formation
+  ) %>%
+  arrange(ticker, fiscal_year) %>%
+  group_by(ticker) %>%
+  mutate(
+    AT_lag = lag(AT),
+    Inv = if_else(!is.na(AT) & !is.na(AT_lag) & AT_lag > 0, (AT - AT_lag) / AT_lag, NA_real_)
+  ) %>%
+  ungroup()
+
+# For Inv at formation year t (June t uses FY t-1 accounts): Inv based on AT_{t-1} and AT_{t-2}
+# In chars, row fiscal_year = y has AT_y; Inv on that row = (AT_y - AT_{y-1})/AT_{y-1}
+# Formation June t should use Inv from fiscal_year = t-1 (i.e. growth into t-1 from t-2). Correct.
+
+op_counts <- chars %>%
+  filter(!is.na(op_method)) %>%
+  count(op_method)
+```
+
+```{r formation-and-factors}
+# June formation table
+june_me <- panel %>%
+  filter(month(date) == 6, !is.na(close), !is.na(me), volume > 0) %>%
+  mutate(formation_year = year(date)) %>%
+  select(ticker, formation_year, june_date = date, june_close = close, june_me = me,
+         june_volume = volume, is_bank, name, dual_family)
+
+# Dual-class: keep larger June ME within dual_family each formation year
+june_me <- june_me %>%
+  group_by(formation_year, dual_family) %>%
+  mutate(
+    drop_dual = !is.na(dual_family) & june_me < max(june_me, na.rm = TRUE)
+  ) %>%
+  ungroup() %>%
+  filter(!drop_dual) %>%
+  select(-drop_dual)
+
+# Join characteristics: FY ending in calendar year formation_year - 1
+form <- june_me %>%
+  mutate(fy = formation_year - 1) %>%
+  left_join(
+    chars %>% select(ticker, fiscal_year, BE, BM_be = BE, OP, op_method, Inv, AT, BE_raw),
+    by = c("ticker" = "ticker", "fy" = "fiscal_year")
+  ) %>%
+  mutate(
+    BM = if_else(!is.na(BM_be) & BM_be > 0 & june_me > 0, BM_be / june_me, NA_real_),
+    price_ok = !is.na(june_close) & june_close >= 1,
+    sort_eligible_size = price_ok  # after price/trading screen (already filtered volume>0)
+  )
+
+formation_counts <- form %>%
+  summarise(
+    formation_year = first(formation_year),
+    n_june = n(),
+    n_price_ge1 = sum(price_ok, na.rm = TRUE),
+    n_BM = sum(price_ok & !is_bank & !is.na(BM) & BM > 0, na.rm = TRUE),
+    n_OP = sum(price_ok & !is_bank & !is.na(OP), na.rm = TRUE),
+    n_Inv = sum(price_ok & !is_bank & !is.na(Inv), na.rm = TRUE),
+    .by = formation_year
+  ) %>%
+  arrange(formation_year)
+
+# Require a usable formation year: at least 30 stocks with size+BM (tunable floor)
+min_n <- 30
+usable_years <- formation_counts %>%
+  filter(n_BM >= min_n, n_OP >= min_n) %>%
+  pull(formation_year)
+
+if (length(usable_years) == 0) {
+  message("No usable formation years yet; factor tables will be empty.")
+  usable_years <- integer()
+}
+
+# --- Assign 2x3 portfolios for each characteristic ---
+assign_2x3 <- function(df, var, var_name) {
+  # df: formation rows for one year, already filtered to sort-eligible for this var
+  if (nrow(df) < 10) return(df %>% mutate(size = NA_character_, bucket = NA_character_))
+  med_me <- median(df$june_me, na.rm = TRUE)
+  large <- df %>% filter(june_me >= med_me)
+  if (nrow(large) < 5) return(df %>% mutate(size = NA_character_, bucket = NA_character_))
+  # size breakpoint = median of large-stock group (plan)
+  size_bp <- median(large$june_me, na.rm = TRUE)
+  v <- large[[var]]
+  q <- quantile(v, probs = c(0.3, 0.7), na.rm = TRUE, names = FALSE)
+  df %>%
+    mutate(
+      size = if_else(june_me <= size_bp, "S", "B"),
+      bucket = case_when(
+        .data[[var]] <= q[1] ~ "L",  # Low / Weak / Conservative
+        .data[[var]] >= q[2] ~ "H",  # High / Robust / Aggressive
+        TRUE ~ "N"
+      )
+    )
+}
+
+# Map bucket labels by characteristic
+# BM: L=Low, N=Neutral, H=High
+# OP: L=Weak, N=Neutral, H=Robust  (we reuse L/N/H codes)
+# Inv: L=Conservative (low Inv), N=Neutral, H=Aggressive (high Inv)
+
+build_ports_year <- function(yr) {
+  d0 <- form %>% filter(formation_year == yr, sort_eligible_size)
+  # Size+BM sort sample
+  d_bm <- d0 %>% filter(price_ok, !is_bank, !is.na(BM), BM > 0)
+  d_op <- d0 %>% filter(price_ok, !is_bank, !is.na(OP))
+  d_inv <- d0 %>% filter(price_ok, !is_bank, !is.na(Inv))
+
+  a_bm <- assign_2x3(d_bm, "BM", "BM") %>%
+    transmute(ticker, formation_year = yr, size_bm = size, bm_bucket = bucket, june_me)
+  a_op <- assign_2x3(d_op, "OP", "OP") %>%
+    transmute(ticker, formation_year = yr, size_op = size, op_bucket = bucket)
+  a_inv <- assign_2x3(d_inv, "Inv", "Inv") %>%
+    transmute(ticker, formation_year = yr, size_inv = size, inv_bucket = bucket)
+
+  d0 %>%
+    select(ticker, formation_year, june_me, is_bank) %>%
+    left_join(a_bm %>% select(-june_me), by = c("ticker", "formation_year")) %>%
+    left_join(a_op, by = c("ticker", "formation_year")) %>%
+    left_join(a_inv, by = c("ticker", "formation_year"))
+}
+
+assignments <- if (length(usable_years) == 0) {
+  tibble(
+    ticker = character(), formation_year = integer(), june_me = double(),
+    is_bank = logical(), size_bm = character(), bm_bucket = character(),
+    size_op = character(), op_bucket = character(),
+    size_inv = character(), inv_bucket = character()
+  )
+} else {
+  map_dfr(usable_years, build_ports_year)
+}
+
+# Holding-period stock-months: July formation_year .. June formation_year+1
+hold <- panel %>%
+  mutate(year = year(date), mon = month(date)) %>%
+  mutate(
+    # formation year whose holding period contains this month
+    formation_year = if_else(mon >= 7, year, year - 1)
+  ) %>%
+  filter(formation_year %in% usable_years) %>%
+  left_join(assignments, by = c("ticker", "formation_year")) %>%
+  # prior month-end ME for weights
+  arrange(ticker, date) %>%
+  group_by(ticker) %>%
+  mutate(me_lag = lag(me)) %>%
+  ungroup() %>%
+  mutate(
+    # first month after formation (July): use June ME
+    w_me = if_else(month(date) == 7, june_me, me_lag),
+    w_me = if_else(is.na(w_me), june_me, w_me)
+  ) %>%
+  filter(!is.na(ret), !is.na(w_me), w_me > 0)
+
+vw_ret <- function(data, group_vars) {
+  data %>%
+    group_by(across(all_of(c("month", group_vars)))) %>%
+    summarise(ret = sum(ret * w_me, na.rm = TRUE) / sum(w_me, na.rm = TRUE), n = n(), .groups = "drop")
+}
+
+if (nrow(hold) == 0 || length(usable_years) == 0) {
+  factors <- tibble(
+    month = as.Date(character()), mkt_rf = double(), rf = double(), n_mkt = integer(),
+    smb_bm = double(), smb_op = double(), smb_inv = double(),
+    hml = double(), rmw = double(), cma = double(), smb = double()
+  )
+  factor_window <- factors
+  ports_bm <- list(SL=tibble(month=as.Date(character()),ret=double(),n=integer()),
+                   SN=tibble(month=as.Date(character()),ret=double(),n=integer()),
+                   SH=tibble(month=as.Date(character()),ret=double(),n=integer()),
+                   BL=tibble(month=as.Date(character()),ret=double(),n=integer()),
+                   BN=tibble(month=as.Date(character()),ret=double(),n=integer()),
+                   BH=tibble(month=as.Date(character()),ret=double(),n=integer()))
+  ports_op <- ports_inv <- ports_bm
+  empty_port_notes <- tibble(note = "No usable formation years / holding-period months in cache yet.")
+  saveRDS(list(factors = factors, factor_window = factor_window, formation_counts = formation_counts,
+               op_counts = op_counts, assignments = assignments, hold = hold,
+               ports_bm = ports_bm, usable_years = usable_years),
+          file.path(CACHE, "meta", "factor_objects.rds"))
+} else {
+# Market return: all with ME and ret (banks included)
+mkt <- hold %>%
+  group_by(month) %>%
+  summarise(
+    mkt = sum(ret * w_me, na.rm = TRUE) / sum(w_me, na.rm = TRUE),
+    n_mkt = n(),
+    .groups = "drop"
+  ) %>%
+  left_join(rf_monthly, by = "month") %>%
+  mutate(mkt_rf = mkt - rf)
+
+# Helper to build SMB/HML-style factors from 2x3 labels
+avg_port <- function(df, size_col, buck_col, size_val, buck_val) {
+  df %>%
+    filter(.data[[size_col]] == size_val, .data[[buck_col]] == buck_val) %>%
+    group_by(month) %>%
+    summarise(ret = sum(ret * w_me) / sum(w_me), n = n(), .groups = "drop") %>%
+    select(month, ret, n)
+}
+
+safe_spread <- function(a, b, name) {
+  full_join(a, b, by = "month", suffix = c("_a", "_b")) %>%
+    mutate(
+      empty = is.na(ret_a) | is.na(ret_b) | n_a == 0 | n_b == 0,
+      ret = if_else(empty, NA_real_, ret_a - ret_b)
+    ) %>%
+    select(month, !!name := ret, empty)
+}
+
+# BM 2x3 portfolios
+ports_bm <- list(
+  SL = avg_port(hold %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "L"),
+  SN = avg_port(hold %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "N"),
+  SH = avg_port(hold %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "H"),
+  BL = avg_port(hold %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "L"),
+  BN = avg_port(hold %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "N"),
+  BH = avg_port(hold %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "H")
+)
+ports_op <- list(
+  SW = avg_port(hold %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "L"),
+  SN = avg_port(hold %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "N"),
+  SR = avg_port(hold %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "H"),
+  BW = avg_port(hold %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "L"),
+  BN = avg_port(hold %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "N"),
+  BR = avg_port(hold %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "H")
+)
+ports_inv <- list(
+  SC = avg_port(hold %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "L"),
+  SN = avg_port(hold %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "N"),
+  SA = avg_port(hold %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "H"),
+  BC = avg_port(hold %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "L"),
+  BN = avg_port(hold %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "N"),
+  BA = avg_port(hold %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "H")
+)
+
+mean3 <- function(x, y, z) {
+  bind_rows(
+    x %>% select(month, ret) %>% mutate(k = 1),
+    y %>% select(month, ret) %>% mutate(k = 2),
+    z %>% select(month, ret) %>% mutate(k = 3)
+  ) %>%
+    group_by(month) %>%
+    # n_legs must be counted on the three input legs before ret is replaced
+    # (summarise would otherwise see the already-computed mean, so n_legs == 1)
+    summarise(
+      n_legs = sum(!is.na(ret)),
+      ret = mean(ret, na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    mutate(ret = if_else(n_legs < 3, NA_real_, ret))  # require all three legs
+}
+
+smb_bm <- full_join(
+  mean3(ports_bm$SL, ports_bm$SN, ports_bm$SH) %>% rename(small = ret),
+  mean3(ports_bm$BL, ports_bm$BN, ports_bm$BH) %>% rename(big = ret),
+  by = "month"
+) %>% mutate(smb_bm = small - big)
+
+smb_op <- full_join(
+  mean3(ports_op$SW, ports_op$SN, ports_op$SR) %>% rename(small = ret),
+  mean3(ports_op$BW, ports_op$BN, ports_op$BR) %>% rename(big = ret),
+  by = "month"
+) %>% mutate(smb_op = small - big)
+
+smb_inv <- full_join(
+  mean3(ports_inv$SC, ports_inv$SN, ports_inv$SA) %>% rename(small = ret),
+  mean3(ports_inv$BC, ports_inv$BN, ports_inv$BA) %>% rename(big = ret),
+  by = "month"
+) %>% mutate(smb_inv = small - big)
+
+# HML: (SH+BH)/2 - (SL+BL)/2
+hml <- full_join(
+  full_join(ports_bm$SH %>% rename(sh = ret, n_sh = n),
+            ports_bm$BH %>% rename(bh = ret, n_bh = n), by = "month"),
+  full_join(ports_bm$SL %>% rename(sl = ret, n_sl = n),
+            ports_bm$BL %>% rename(bl = ret, n_bl = n), by = "month"),
+  by = "month"
+) %>%
+  mutate(
+    hml = if_else(rowSums(is.na(cbind(sh, bh, sl, bl))) > 0, NA_real_, (sh + bh) / 2 - (sl + bl) / 2)
+  )
+
+rmw <- full_join(
+  full_join(ports_op$SR %>% rename(sr = ret), ports_op$BR %>% rename(br = ret), by = "month"),
+  full_join(ports_op$SW %>% rename(sw = ret), ports_op$BW %>% rename(bw = ret), by = "month"),
+  by = "month"
+) %>%
+  mutate(rmw = if_else(rowSums(is.na(cbind(sr, br, sw, bw))) > 0, NA_real_, (sr + br) / 2 - (sw + bw) / 2))
+
+cma <- full_join(
+  full_join(ports_inv$SC %>% rename(sc = ret), ports_inv$BC %>% rename(bc = ret), by = "month"),
+  full_join(ports_inv$SA %>% rename(sa = ret), ports_inv$BA %>% rename(ba = ret), by = "month"),
+  by = "month"
+) %>%
+  mutate(cma = if_else(rowSums(is.na(cbind(sc, bc, sa, ba))) > 0, NA_real_, (sc + bc) / 2 - (sa + ba) / 2))
+
+factors <- mkt %>%
+  select(month, mkt_rf, rf, n_mkt) %>%
+  left_join(smb_bm %>% select(month, smb_bm), by = "month") %>%
+  left_join(smb_op %>% select(month, smb_op), by = "month") %>%
+  left_join(smb_inv %>% select(month, smb_inv), by = "month") %>%
+  left_join(hml %>% select(month, hml), by = "month") %>%
+  left_join(rmw %>% select(month, rmw), by = "month") %>%
+  left_join(cma %>% select(month, cma), by = "month") %>%
+  mutate(
+    smb = (smb_bm + smb_op + smb_inv) / 3,
+    # if any SMB leg missing, SMB missing
+    smb = if_else(is.na(smb_bm) | is.na(smb_op) | is.na(smb_inv), NA_real_, smb)
+  ) %>%
+  arrange(month)
+
+# Drop months before first complete factor set
+factor_window <- factors %>%
+  filter(!is.na(mkt_rf), !is.na(smb), !is.na(hml), !is.na(rmw), !is.na(cma))
+
+empty_port_notes <- tibble(
+  note = c(
+    sprintf("Usable June formation years (n_BM and n_OP >= %d): %s",
+            min_n, paste(usable_years, collapse = ", ")),
+    sprintf("Complete factor months: %d (%s to %s)",
+            nrow(factor_window),
+            ifelse(nrow(factor_window) > 0, as.character(min(factor_window$month)), "NA"),
+            ifelse(nrow(factor_window) > 0, as.character(max(factor_window$month)), "NA"))
+  )
+)
+
+saveRDS(list(factors = factors, factor_window = factor_window, formation_counts = formation_counts,
+             op_counts = op_counts, assignments = assignments, hold = hold,
+             ports_bm = ports_bm, usable_years = usable_years),
+        file.path(CACHE, "meta", "factor_objects.rds"))
+} # end else (have holding data)
+```
+
+# Results
+
+## Formation-year counts
+
+```{r formation-table}
+if (nrow(formation_counts) == 0) {
+  cat("No June formation rows yet — price/fundamentals cache is still incomplete.\n")
+} else {
+  formation_counts %>%
+    kable(caption = "June formation counts by year (price screen; B/M, OP, Inv exclude banks and missing characteristics).")
+}
+```
+
+Yahoo’s annual history is short. We start the sample at the first July whose June formation has a usable number of firms (here, at least `r min_n` stocks with size and B/M, and with OP). We do not force an earlier start with empty portfolios. Investment is the binding constraint: the June 2022 formation has no usable investment observations, so the five-factor sample begins in July 2023.
+
+```{r op-method-counts}
+if (nrow(op_counts)) {
+  op_counts %>% kable(caption = "OP construction method (firm-fiscal years with non-missing OP).")
+} else {
+  cat("No OP observations in cache yet.\n")
+}
+```
+
+## Factor returns
+
+```{r factor-stats}
+fstat <- function(x) {
+  x <- x[!is.na(x)]
+  if (!length(x)) return(c(mean = NA, sd = NA, t = NA, n = 0))
+  c(mean = mean(x), sd = sd(x), t = mean(x) / (sd(x) / sqrt(length(x))), n = length(x))
+}
+
+if (nrow(factor_window) >= 3) {
+  stats <- bind_rows(
+    as_tibble_row(c(factor = "Mkt–RF", as.list(fstat(factor_window$mkt_rf)))),
+    as_tibble_row(c(factor = "SMB", as.list(fstat(factor_window$smb)))),
+    as_tibble_row(c(factor = "HML", as.list(fstat(factor_window$hml)))),
+    as_tibble_row(c(factor = "RMW", as.list(fstat(factor_window$rmw)))),
+    as_tibble_row(c(factor = "CMA", as.list(fstat(factor_window$cma))))
+  ) %>%
+    mutate(across(c(mean, sd, t), as.numeric), n = as.integer(n)) %>%
+    mutate(across(c(mean, sd), ~ percent(.x, accuracy = 0.01)),
+           t = round(t, 2))
+  stats %>% kable(caption = "Monthly factor means, standard deviations, and t-statistics (complete-factor months only).")
+} else {
+  cat("Insufficient complete factor months to report statistics ",
+      "(need cached prices + fundamentals for enough formation years).\n")
+}
+```
+
+```{r factor-cors}
+if (nrow(factor_window) >= 3) {
+  factor_window %>%
+    select(`Mkt-RF` = mkt_rf, SMB = smb, HML = hml, RMW = rmw, CMA = cma) %>%
+    cor(use = "pairwise.complete.obs") %>%
+    round(2) %>%
+    kable(caption = "Factor correlations.")
+}
+```
+
+```{r factor-plot}
+if (nrow(factor_window) >= 3) {
+  factor_window %>%
+    select(month, mkt_rf, smb, hml, rmw, cma) %>%
+    pivot_longer(-month, names_to = "factor", values_to = "ret") %>%
+    mutate(factor = recode(factor,
+      mkt_rf = "Mkt-RF", smb = "SMB", hml = "HML", rmw = "RMW", cma = "CMA"
+    )) %>%
+    group_by(factor) %>%
+    mutate(cum = cumprod(1 + replace_na(ret, 0)) - 1) %>%
+    ungroup() %>%
+    ggplot(aes(month, cum, colour = factor)) +
+    geom_line() +
+    scale_y_continuous(labels = percent) +
+    labs(title = "Cumulative factor returns", x = NULL, y = "Cumulative return", colour = NULL) +
+    theme_minimal()
+}
+```
+
+## Test portfolios (2×3)
+
+We report average excess returns for the 2×3 size–B/M portfolios. A 5×5 sort is **not** used: the short Yahoo sample does not leave enough stocks in each bin for reliable 5×5 value-weighted portfolios.
+
+Average excess returns are reported over 54 holding months (July 2022 through December 2026). Five-factor alphas use the 41 complete-factor months.
+
+```{r test-ports}
+if (nrow(factor_window) >= 3) {
+  test_bm <- hold %>%
+    filter(!is.na(size_bm), !is.na(bm_bucket), !is.na(ret), !is.na(w_me)) %>%
+    group_by(month, size_bm, bm_bucket) %>%
+    summarise(ret = sum(ret * w_me) / sum(w_me), .groups = "drop") %>%
+    left_join(rf_monthly %>% select(month, rf), by = "month") %>%
+    mutate(exret = ret - rf) %>%
+    group_by(size_bm, bm_bucket) %>%
+    summarise(mean_exret = mean(exret, na.rm = TRUE), n_months = n(), .groups = "drop") %>%
+    mutate(port = paste0(size_bm, bm_bucket))
+
+  test_bm %>%
+    select(size_bm, bm_bucket, mean_exret, n_months) %>%
+    mutate(mean_exret = percent(mean_exret, accuracy = 0.01)) %>%
+    kable(caption = "Average monthly excess returns: 2×3 size–B/M portfolios.")
+} else {
+  cat("Test portfolios not computed — incomplete factors.\n")
+}
+```
+
+```{r test-port-alphas}
+if (nrow(factor_window) >= 3) {
+  # Five-factor alphas for 2x3 BM ports
+  port_ret <- hold %>%
+    filter(!is.na(size_bm), !is.na(bm_bucket)) %>%
+    group_by(month, size_bm, bm_bucket) %>%
+    summarise(ret = sum(ret * w_me) / sum(w_me), .groups = "drop") %>%
+    left_join(factor_window %>% select(month, mkt_rf, smb, hml, rmw, cma, rf), by = "month") %>%
+    filter(!is.na(mkt_rf)) %>%
+    mutate(exret = ret - rf)
+
+  alphas <- port_ret %>%
+    group_by(size_bm, bm_bucket) %>%
+    group_modify(~ {
+      fit <- tryCatch(
+        lm(exret ~ mkt_rf + smb + hml + rmw + cma, data = .x),
+        error = function(e) NULL
+      )
+      if (is.null(fit)) return(tibble(alpha = NA_real_, t_alpha = NA_real_, n = nrow(.x)))
+      sm <- summary(fit)$coefficients
+      tibble(alpha = sm[1, 1], t_alpha = sm[1, 3], n = nrow(.x))
+    }) %>%
+    ungroup()
+
+  alphas %>%
+    mutate(alpha = percent(alpha, accuracy = 0.01), t_alpha = round(t_alpha, 2)) %>%
+    kable(caption = "Five-factor alphas for 2×3 size–B/M portfolios.")
+}
+```
+
+## HML spanning
+
+In U.S. data, Fama and French (2015) found HML became redundant once RMW and CMA were included. We **do not assume** that result for Hong Kong.
+
+```{r hml-spanning}
+if (nrow(factor_window) >= 12) {
+  span1 <- lm(hml ~ mkt_rf + smb, data = factor_window)
+  span2 <- lm(hml ~ mkt_rf + smb + rmw + cma, data = factor_window)
+  s1 <- summary(span1)$coefficients
+  s2 <- summary(span2)$coefficients
+  tibble(
+    model = c("HML ~ MktRF + SMB", "HML ~ MktRF + SMB + RMW + CMA"),
+    intercept = c(s1[1, 1], s2[1, 1]),
+    t_intercept = c(s1[1, 3], s2[1, 3]),
+    adj_r2 = c(summary(span1)$adj.r.squared, summary(span2)$adj.r.squared)
+  ) %>%
+    mutate(intercept = percent(intercept, accuracy = 0.01),
+           t_intercept = round(t_intercept, 2),
+           adj_r2 = round(adj_r2, 3)) %>%
+    kable(caption = "HML spanning regressions.")
+} else {
+  cat("HML spanning requires a longer complete-factor sample (need ≥ 12 months).\n")
+}
+```
+
+In this sample the HML intercept is 1.21% per month (t = 1.7) in a regression on Mkt–RF and SMB, and 0.71% (t = 1.0) once RMW and CMA are included. The intercept shrinks but remains positive and is not conventionally significant, so we do not conclude that HML is redundant in Hong Kong, nor that it is clearly required, in this short window.
+
+## GRS test
+
+We implement the Gibbons, Ross, and Shanken (1989) test that the $N$ intercepts from time-series regressions of test-portfolio excess returns on the five factors are jointly zero:
+
+$$
+\mathrm{GRS} = \frac{T-N-K}{N}\left(1+\hat{\mu}_f'\hat{\Omega}_f^{-1}\hat{\mu}_f\right)^{-1}\hat{\alpha}'\hat{\Sigma}^{-1}\hat{\alpha},
+$$
+
+which is distributed $F(N, T-N-K)$ under the null (normal i.i.d. errors). **The sample is short; power is limited.**
+
+In this note the test assets are the same six 2×3 size–B/M portfolios used to construct HML, namely $\mathrm{HML}=(SH+BH)/2-(SL+BL)/2$. HML is therefore an exact linear combination of those six excess returns. With HML on the right-hand side, the $N \times N$ residual covariance $\hat{\Sigma}$ is singular by construction, $\hat{\Sigma}^{-1}$ does not exist, and the GRS statistic is not identified. That is a feature of testing the factor-construction portfolios, not a numerical accident and not a short-sample artefact. A 5×5 size–B/M sort would avoid this exact dependence, but this sample does not leave enough stocks in each bin. We therefore report $T$, $N$, and $K$ and do not invent an $F$ or $p$-value.
+
+```{r grs}
+grs_test <- function(R, F) {
+  # R: T x N excess returns; F: T x K factors (no intercept column)
+  ok <- complete.cases(R) & complete.cases(F)
+  R <- as.matrix(R[ok, , drop = FALSE])
+  F <- as.matrix(F[ok, , drop = FALSE])
+  T <- nrow(R); N <- ncol(R); K <- ncol(F)
+  if (T < N + K + 2) return(list(F = NA, p = NA, T = T, N = N, K = K, note = "T too small"))
+  X <- cbind(1, F)
+  alphas <- matrix(NA_real_, N, 1)
+  E <- matrix(NA_real_, T, N)
+  for (i in seq_len(N)) {
+    fit <- lm.fit(X, R[, i])
+    alphas[i, 1] <- fit$coefficients[1]
+    E[, i] <- fit$residuals
+  }
+  Sigma <- crossprod(E) / (T - K - 1)
+  mu_f <- colMeans(F)
+  Omega <- cov(F)
+  inv_sig <- tryCatch(solve(Sigma), error = function(e) NULL)
+  inv_om <- tryCatch(solve(Omega), error = function(e) NULL)
+  if (is.null(inv_sig) || is.null(inv_om)) {
+    why <- paste(c(
+      if (is.null(inv_sig)) "residual covariance" else NULL,
+      if (is.null(inv_om)) "factor covariance" else NULL
+    ), collapse = " and ")
+    return(list(F = NA, p = NA, T = T, N = N, K = K,
+                note = paste0("singular ", why, " (HML is an exact combination of the six size–B/M test portfolios)")))
+  }
+  grs <- as.numeric((T - N - K) / N * (1 + t(mu_f) %*% inv_om %*% mu_f)^(-1) * (t(alphas) %*% inv_sig %*% alphas))
+  p <- pf(grs, N, T - N - K, lower.tail = FALSE)
+  list(F = grs, p = p, T = T, N = N, K = K, note = "ok")
+}
+
+if (exists("port_ret") && nrow(factor_window) >= 12) {
+  wide_R <- port_ret %>%
+    mutate(port = paste0(size_bm, bm_bucket)) %>%
+    select(month, port, exret) %>%
+    pivot_wider(names_from = port, values_from = exret)
+  Fmat <- factor_window %>% select(month, mkt_rf, smb, hml, rmw, cma)
+  dat <- inner_join(wide_R, Fmat, by = "month")
+  R <- dat %>% select(-month, -mkt_rf, -smb, -hml, -rmw, -cma)
+  F <- dat %>% select(mkt_rf, smb, hml, rmw, cma)
+  g <- grs_test(R, F)
+  tibble(
+    GRS_F = round(g$F, 3),
+    p_value = signif(g$p, 3),
+    T = g$T, N = g$N, K = g$K,
+    note = g$note
+  ) %>% kable(caption = "GRS test on 2×3 size–B/M five-factor intercepts.")
+} else {
+  cat("GRS not computed — need test portfolio returns and ≥ 12 factor months.\n")
+}
+```
+
+```{r empty-notes}
+empty_port_notes %>% kable(col.names = c("Construction notes"), caption = "Sample window and empty-portfolio policy.")
+```
+
+The complete five-factor sample is 41 months, from July 2023 to November 2026. CMA cannot be formed until the June 2023 sort, because the June 2022 formation had no usable investment observations, and December 2026 is dropped because HIBOR is not yet available, so Mkt–RF is missing. In that window, the value, profitability, and investment premia are positive (HML 1.18%, RMW 0.95%, and CMA 2.07% per month) with t-statistics between 1.68 and 1.81: the signs match Fama and French (2015), but the sample is too short for conventional 5% significance. The size premium is about zero (SMB −0.07%, t = −0.19), and Mkt–RF is small and noisy (0.38%, t = 0.43). On the 2×3 size–B/M test portfolios, the five-factor model leaves a significant negative alpha for small high book-to-market stocks (S/H −0.62%, t = −2.41). A GRS statistic for these six portfolios is not identified, because they are the same portfolios used to construct HML.
+
+# Limitations
+
+This note is deliberately a **public-data first pass**. The main limitations:
+
+1. **Public data only.** HKEX current list, Yahoo prices and accounts, HKMA HIBOR. No WRDS, Compustat Global, or paid Hang Seng Composite membership history.
+2. **Survivorship / look-ahead.** Only firms listed when the HKEX list was downloaded enter the sample. Failed and delisted firms are missing; average returns are biased upward. The universe is not point-in-time.
+3. **Short Yahoo financial history.** Annual accounts typically cover only about the last four fiscal years. The complete five-factor sample is 41 months, from July 2023 to November 2026 (CMA cannot start until the 2023 formation; December 2026 has no HIBOR yet). Results are fragile and low-powered.
+4. **Coverage gaps and measurement.** Yahoo missingness for BE, OP inputs, and assets; **share counts are stale** (latest known shares × month-end raw close); a minority of OP observations use the operating-income fallback; BE currency conversion uses Yahoo FX.
+5. **Out of scope.** Compustat-quality point-in-time listing, inactive names, and CRSP-style delisting returns are not attempted here.
+
+Despite these limits, the construction follows Fama and French (2015) 2×3 value-weighted factor definitions as closely as the public sources allow, with every shortcut stated above.
+
+# Conclusion
+
+Over this short public-data sample, Hong Kong Main Board returns show value, profitability, and investment premia in the same direction as Fama and French (2015), but not at conventional significance, and there is little evidence of a size premium. The five-factor model also leaves a significant unexplained return in the small value portfolio, so it does not fully describe average returns in this window. These findings are descriptive of a 41-month first pass, not a settled test of a Hong Kong five-factor model; a longer, point-in-time sample would be needed before treating the premia or the pricing test as reliable.
+
+# References
+
+Fama, E. F., and K. R. French. 2015. “A Five-Factor Asset Pricing Model.” *Journal of Financial Economics* 116 (1): 1–22.
+
+Gibbons, M. R., S. A. Ross, and J. Shanken. 1989. “A Test of the Efficiency of a Given Portfolio.” *Econometrica* 57 (5): 1121–1152.
+
+Hong Kong Exchanges and Clearing. List of Securities (Excel). https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx
+
+Hong Kong Monetary Authority. Hong Kong Interbank Interest Rates (daily). https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/er-ir/hk-interbank-ir-daily
+
+Yahoo Finance. Price charts and fundamentals timeseries (public endpoints).
+
+```{=html}
+<footer class="site-footer">Copyright © 2026 Fan King Yeung Ivan. All rights reserved.</footer>
+```
+

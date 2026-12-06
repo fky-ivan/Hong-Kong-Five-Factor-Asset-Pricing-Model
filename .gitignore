@@ -9,23 +9,10 @@
 # User-specific files
 .Ruserdata
 
-# Example code in package build process
-*-Ex.R
-
-# Output files from R CMD build
-/*.tar.gz
-
-# Output files from R CMD check
-/*.Rcheck/
-
 # RStudio files
 .Rproj.user/
 
-# produced vignettes
-vignettes/*.html
-vignettes/*.pdf
-
-# OAuth2 token, see https://github.com/hadley/httr/releases/tag/v0.3
+# OAuth2 token
 .httr-oauth
 
 # knitr and R markdown default cache directories
@@ -36,20 +23,19 @@ vignettes/*.pdf
 *.utf8.md
 *.knit.md
 
-# R Environment Variables
+# R Environment Variables and secrets
 .Renviron
 .env
 
-# pkgdown site
+# Licensed or downloaded extracts
+/data/
+*.rds
+*.xlsx
+
+# Output files from R CMD build or check
+/*.tar.gz
+/*.Rcheck/
+
+# pkgdown / RStudio Connect
 docs/
-
-# translation temp files
-po/*~
-
-# RStudio Connect folder
 rsconnect/
-
-# compiled code 
-src/*.o
-src/*.so
-src/*.dll
