@@ -1181,25 +1181,88 @@ In U.S. data, Fama and French (2015) found HML became redundant once RMW and CMA
 ```{r hml-spanning}
 if (nrow(factor_window) >= 12) {
   span1 <- lm(hml ~ mkt_rf + smb, data = factor_window)
-  span2 <- lm(hml ~ mkt_rf + smb + rmw + cma, data = factor_window)
+  span2 <- lm(hml ~ mkt_rf + smb + rmw, data = factor_window)
+  span3 <- lm(hml ~ mkt_rf + smb + cma, data = factor_window)
+  span4 <- lm(hml ~ mkt_rf + smb + rmw + cma, data = factor_window)
   s1 <- summary(span1)$coefficients
   s2 <- summary(span2)$coefficients
+  s3 <- summary(span3)$coefficients
+  s4 <- summary(span4)$coefficients
   tibble(
-    model = c("HML ~ MktRF + SMB", "HML ~ MktRF + SMB + RMW + CMA"),
-    intercept = c(s1[1, 1], s2[1, 1]),
-    t_intercept = c(s1[1, 3], s2[1, 3]),
-    adj_r2 = c(summary(span1)$adj.r.squared, summary(span2)$adj.r.squared)
+    model = c(
+      "HML ~ MktRF + SMB",
+      "HML ~ MktRF + SMB + RMW",
+      "HML ~ MktRF + SMB + CMA",
+      "HML ~ MktRF + SMB + RMW + CMA"
+    ),
+    intercept = c(s1[1, 1], s2[1, 1], s3[1, 1], s4[1, 1]),
+    t_intercept = c(s1[1, 3], s2[1, 3], s3[1, 3], s4[1, 3]),
+    adj_r2 = c(
+      summary(span1)$adj.r.squared,
+      summary(span2)$adj.r.squared,
+      summary(span3)$adj.r.squared,
+      summary(span4)$adj.r.squared
+    )
   ) %>%
     mutate(intercept = percent(intercept, accuracy = 0.01),
            t_intercept = round(t_intercept, 2),
            adj_r2 = round(adj_r2, 3)) %>%
-    kable(caption = "HML spanning regressions.")
+    mutate(
+      intercept = sub("^-", "\u2212", intercept),
+      t_intercept = sub("^-", "\u2212", as.character(t_intercept))
+    ) %>%
+    kable(col.names = c("model", "intercept", "t-statistic", "adjusted R²"), caption = "HML spanning regressions.")
 } else {
   cat("HML spanning requires a longer complete-factor sample (need ≥ 12 months).\n")
 }
 ```
 
-The HML spanning regressions are ordinary least squares: HML on Mkt–RF and SMB, and HML on Mkt–RF, SMB, RMW, and CMA. In this sample the HML intercept stays positive and falls from 0.47% (t = 1.88) in the regression on Mkt–RF and SMB to 0.33% (t = 1.39) once RMW and CMA are included, while adjusted R² rises from 0.007 to 0.152.
+The HML spanning regressions are ordinary least squares. Compared with HML on Mkt–RF and SMB, adding RMW alone raises the intercept from 0.47% (t = 1.88) to 0.59% (t = 2.36), while adjusted R² rises only from 0.007 to 0.022. Adding CMA alone lowers the intercept to 0.23% (t = 0.99) and raises adjusted R² to 0.145. With both RMW and CMA included, the intercept is 0.33% (t = 1.39) and adjusted R² is 0.152. The lower HML intercept is associated with CMA, not with RMW, and the intercept stays positive in every specification.
+
+## SMB spanning
+
+This section tests whether SMB is redundant once the other factors are included.
+
+```{r smb-spanning}
+if (nrow(factor_window) >= 12) {
+  smb_span1 <- lm(smb ~ mkt_rf + hml, data = factor_window)
+  smb_span2 <- lm(smb ~ mkt_rf + hml + rmw, data = factor_window)
+  smb_span3 <- lm(smb ~ mkt_rf + hml + cma, data = factor_window)
+  smb_span4 <- lm(smb ~ mkt_rf + hml + rmw + cma, data = factor_window)
+  s1 <- summary(smb_span1)$coefficients
+  s2 <- summary(smb_span2)$coefficients
+  s3 <- summary(smb_span3)$coefficients
+  s4 <- summary(smb_span4)$coefficients
+  tibble(
+    model = c(
+      "SMB ~ MktRF + HML",
+      "SMB ~ MktRF + HML + RMW",
+      "SMB ~ MktRF + HML + CMA",
+      "SMB ~ MktRF + HML + RMW + CMA"
+    ),
+    intercept = c(s1[1, 1], s2[1, 1], s3[1, 1], s4[1, 1]),
+    t_intercept = c(s1[1, 3], s2[1, 3], s3[1, 3], s4[1, 3]),
+    adj_r2 = c(
+      summary(smb_span1)$adj.r.squared,
+      summary(smb_span2)$adj.r.squared,
+      summary(smb_span3)$adj.r.squared,
+      summary(smb_span4)$adj.r.squared
+    )
+  ) %>%
+    mutate(intercept = percent(intercept, accuracy = 0.01),
+           t_intercept = round(t_intercept, 2),
+           adj_r2 = round(adj_r2, 3)) %>%
+    mutate(
+      intercept = sub("^-", "\u2212", intercept),
+      t_intercept = sub("^-", "\u2212", as.character(t_intercept))
+    ) %>%
+    kable(col.names = c("model", "intercept", "t-statistic", "adjusted R²"), caption = "SMB spanning regressions.")
+} else {
+  cat("SMB spanning requires a longer complete-factor sample (need ≥ 12 months).\n")
+}
+```
+
+The SMB spanning regressions are ordinary least squares. The intercept is −0.01% (t = −0.06) when SMB is regressed on Mkt–RF and HML, 0.19% (t = 0.87) when RMW is added, 0.07% (t = 0.34) when CMA is added, and 0.27% (t = 1.29) when both RMW and CMA are added. Adjusted R² is 0.001, 0.051, 0.040, and 0.091 in those four specifications. None of these intercepts has a t-statistic above 2 in absolute value.
 
 ## GRS test
 
@@ -1272,7 +1335,7 @@ if (exists("port_ret") && nrow(factor_window) >= 12) {
 empty_port_notes %>% kable(col.names = c("Construction notes"), caption = "Sample window and empty-portfolio policy.")
 ```
 
-The factor-means and correlation tables in Section 4.2 show that RMW is the only factor mean with a t-statistic above 3. The 2×3 size–B/M excess-return and alpha tables in Section 4.3 show that small high book-to-market has the highest average excess return and the largest alpha t-statistic. The GRS table shows that the GRS statistic on these six portfolios is not identified by construction.
+The factor-means and correlation tables in Section 4.2 show that RMW is the only factor mean with a t-statistic above 3. The 2×3 size–B/M excess-return and alpha tables in Section 4.3 show that small high book-to-market has the highest average excess return and the largest alpha t-statistic. The GRS table shows that the GRS statistic on these six portfolios is not identified by construction. In the spanning regressions, adding CMA alone lowers the HML intercept, while adding RMW alone raises it, and none of the SMB spanning intercepts has a t-statistic above 2 in absolute value.
 
 # Limitations
 
@@ -1285,7 +1348,7 @@ This WRDS version uses Compustat Global for prices and annual accounts. The main
 
 # Conclusion
 
-Over the complete five-factor sample of 353 months, from July 1997 to November 2026, the return sample starts in July 1997 because the June 1997 formation meets the floor of 30 stocks with size and B/M, and with OP. Inactive Compustat securities are included, and no delisting return is invented. RMW is the only factor mean with a t-statistic above 3 (0.59% per month, t = 3.24). HML is 0.49% (t = 1.98) and CMA is 0.37% (t = 1.93), both just under 2, and SMB is about zero (0.02%, t = 0.09). In the HML spanning regressions, the intercept stays positive and falls from 0.47% (t = 1.88) to 0.33% (t = 1.39), while adjusted R² rises from 0.007 to 0.152. Small high book-to-market has the highest average excess return, 0.78%, and the largest five-factor alpha t-statistic, 1.99. The GRS statistic on the six 2×3 size–B/M portfolios is not identified by construction. The size breakpoint is the median June market equity of the large-stock group.
+Over the complete five-factor sample of 353 months, from July 1997 to November 2026, the return sample starts in July 1997 because the June 1997 formation meets the floor of 30 stocks with size and B/M, and with OP. Inactive Compustat securities are included, and no delisting return is invented. RMW is the only factor mean with a t-statistic above 3 (0.59% per month, t = 3.24). HML is 0.49% (t = 1.98) and CMA is 0.37% (t = 1.93), both just under 2, and SMB is about zero (0.02%, t = 0.09). In the HML spanning regressions, adding RMW alone raises the intercept from 0.47% (t = 1.88) to 0.59% (t = 2.36), while adding CMA alone lowers it to 0.23% (t = 0.99). With both included, the intercept is 0.33% (t = 1.39) and stays positive. The SMB spanning intercepts range from −0.01% (t = −0.06) to 0.27% (t = 1.29), and none has a t-statistic above 2 in absolute value. Small high book-to-market has the highest average excess return, 0.78%, and the largest five-factor alpha t-statistic, 1.99. The GRS statistic on the six 2×3 size–B/M portfolios is not identified by construction. The size breakpoint is the median June market equity of the large-stock group.
 
 # References
 

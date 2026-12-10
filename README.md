@@ -7,7 +7,7 @@ The earlier public-data note is kept as a side draft. Its source is `ff5_hk_publ
 
 Questions:
 
-The main note asks whether the Fama and French (2015) five-factor model describes average returns on Hong Kong HKD ordinary shares, including inactive securities, whether HML is redundant once profitability and investment factors are included, and whether the five-factor intercepts on the test portfolios are jointly zero.
+The main note asks whether the Fama and French (2015) five-factor model describes average returns on Hong Kong HKD ordinary shares, including inactive securities, whether HML or SMB is redundant once profitability and investment factors are included, and whether the five-factor intercepts on the test portfolios are jointly zero.
 
 
 Data Source:
@@ -21,7 +21,7 @@ The market return is a value-weighted Hong Kong market return; the Hang Seng Ind
 
 Methods:
 
-Monthly 2×3 sorts on size with book-to-market, operating profitability, and investment, following Fama and French (2015). The size breakpoint is the median June market equity of the large-stock group. The note reports factor returns, test portfolios, a spanning test for whether HML is redundant, and a GRS test.
+Monthly 2×3 sorts on size with book-to-market, operating profitability, and investment, following Fama and French (2015). The size breakpoint is the median June market equity of the large-stock group. The note reports factor returns, test portfolios, spanning tests for whether HML or SMB is redundant, and a GRS test.
 
 
 Data Source Websites:

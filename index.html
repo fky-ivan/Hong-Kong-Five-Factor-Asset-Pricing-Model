@@ -1522,10 +1522,10 @@ profitability (RMW) and investment (CMA) factors and show that, in U.S.
 data, the five-factor model absorbs much of the pattern in average
 returns related to size, book-to-market, operating profitability, and
 investment. This note constructs the analogous <strong>2×3
-value-weighted</strong> factors for <strong>Hong Kong HKD ordinary shares</strong> using WRDS Compustat Global for prices, annual
-accounts, and the security master, including Hong Kong ordinary shares
-that later became inactive, and HKMA 1-month HIBOR as the risk-free
-rate.</p>
+value-weighted</strong> factors for <strong>Hong Kong HKD ordinary
+shares</strong> using WRDS Compustat Global for prices, annual accounts,
+and the security master, including Hong Kong ordinary shares that later
+became inactive, and HKMA 1-month HIBOR as the risk-free rate.</p>
 <p>The construction is the locked June 2×3 design, including the size
 breakpoint equal to the median June market equity of the large-stock
 group. The universe is the Compustat Global security master, including
@@ -1640,14 +1640,14 @@ WRDS sample.</caption>
 </tr>
 </tbody>
 </table>
-<p><strong>Security coverage:</strong> The table above
-reports the active and inactive Compustat Global Hong Kong ordinary
-shares after the screens, and which of them have usable monthly HKD
-prices. 4,509 securities have a Compustat ticker that is not a numeric
-Hong Kong stock code, so the GEM and RMB stock-code ranges cannot be
-applied to them. Monthly price months in the cache run from June 1997 to
-December 2026. A missing calendar month breaks the return chain. No
-delisting return is invented.</p>
+<p><strong>Security coverage:</strong> The table above reports the
+active and inactive Compustat Global Hong Kong ordinary shares after the
+screens, and which of them have usable monthly HKD prices. 4,509
+securities have a Compustat ticker that is not a numeric Hong Kong stock
+code, so the GEM and RMB stock-code ranges cannot be applied to them.
+Monthly price months in the cache run from June 1997 to December 2026. A
+missing calendar month breaks the return chain. No delisting return is
+invented.</p>
 </div>
 <div id="annual-accounts-wrds-compustat-global" class="section level2" number="2.3">
 <h2><span class="header-section-number">2.3</span> Annual accounts (WRDS
@@ -1694,9 +1694,9 @@ No millions-to-units rescaling is applied.</p>
 The June rule that uses accounts for fiscal years ending in calendar
 year <span class="math inline">\(t-1\)</span> does not by itself
 establish point-in-time availability.</p>
-<p><strong>Accounting coverage:</strong> 3,616 tickers with
-at least one matched annual Compustat Global record; 4,509 tickers with
-a Compustat company record used for the SIC bank flag.</p>
+<p><strong>Accounting coverage:</strong> 3,616 tickers with at least one
+matched annual Compustat Global record; 4,509 tickers with a Compustat
+company record used for the SIC bank flag.</p>
 </div>
 <div id="risk-free-rate-hkma-1-month-hibor" class="section level2" number="2.4">
 <h2><span class="header-section-number">2.4</span> Risk-free rate: HKMA
@@ -2315,8 +2315,8 @@ for Hong Kong.</p>
 <tr class="header">
 <th align="left">model</th>
 <th align="left">intercept</th>
-<th align="right">t_intercept</th>
-<th align="right">adj_r2</th>
+<th align="right">t-statistic</th>
+<th align="right">adjusted R²</th>
 </tr>
 </thead>
 <tbody>
@@ -2327,6 +2327,18 @@ for Hong Kong.</p>
 <td align="right">0.007</td>
 </tr>
 <tr class="even">
+<td align="left">HML ~ MktRF + SMB + RMW</td>
+<td align="left">0.59%</td>
+<td align="right">2.36</td>
+<td align="right">0.022</td>
+</tr>
+<tr class="odd">
+<td align="left">HML ~ MktRF + SMB + CMA</td>
+<td align="left">0.23%</td>
+<td align="right">0.99</td>
+<td align="right">0.145</td>
+</tr>
+<tr class="even">
 <td align="left">HML ~ MktRF + SMB + RMW + CMA</td>
 <td align="left">0.33%</td>
 <td align="right">1.39</td>
@@ -2334,14 +2346,52 @@ for Hong Kong.</p>
 </tr>
 </tbody>
 </table>
-<p>The HML spanning regressions are ordinary least squares: HML on
-Mkt–RF and SMB, and HML on Mkt–RF, SMB, RMW, and CMA. In this sample the
-HML intercept stays positive and falls from 0.47% (t = 1.88) in the
-regression on Mkt–RF and SMB to 0.33% (t = 1.39) once RMW and CMA are
-included, while adjusted R² rises from 0.007 to 0.152.</p>
+<p>The HML spanning regressions are ordinary least squares. Compared with HML on Mkt–RF and SMB, adding RMW alone raises the intercept from 0.47% (t = 1.88) to 0.59% (t = 2.36), while adjusted R² rises only from 0.007 to 0.022. Adding CMA alone lowers the intercept to 0.23% (t = 0.99) and raises adjusted R² to 0.145. With both RMW and CMA included, the intercept is 0.33% (t = 1.39) and adjusted R² is 0.152. The lower HML intercept is associated with CMA, not with RMW, and the intercept stays positive in every specification.</p>
 </div>
-<div id="grs-test" class="section level2" number="4.5">
-<h2><span class="header-section-number">4.5</span> GRS test</h2>
+<div id="smb-spanning" class="section level2" number="4.5">
+<h2><span class="header-section-number">4.5</span> SMB spanning</h2>
+<p>This section tests whether SMB is redundant once the other factors are included.</p>
+<table>
+<caption>SMB spanning regressions.</caption>
+<thead>
+<tr class="header">
+<th align="left">model</th>
+<th align="left">intercept</th>
+<th align="right">t-statistic</th>
+<th align="right">adjusted R²</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">SMB ~ MktRF + HML</td>
+<td align="left">−0.01%</td>
+<td align="right">−0.06</td>
+<td align="right">0.001</td>
+</tr>
+<tr class="even">
+<td align="left">SMB ~ MktRF + HML + RMW</td>
+<td align="left">0.19%</td>
+<td align="right">0.87</td>
+<td align="right">0.051</td>
+</tr>
+<tr class="odd">
+<td align="left">SMB ~ MktRF + HML + CMA</td>
+<td align="left">0.07%</td>
+<td align="right">0.34</td>
+<td align="right">0.040</td>
+</tr>
+<tr class="even">
+<td align="left">SMB ~ MktRF + HML + RMW + CMA</td>
+<td align="left">0.27%</td>
+<td align="right">1.29</td>
+<td align="right">0.091</td>
+</tr>
+</tbody>
+</table>
+<p>The SMB spanning regressions are ordinary least squares. The intercept is −0.01% (t = −0.06) when SMB is regressed on Mkt–RF and HML, 0.19% (t = 0.87) when RMW is added, 0.07% (t = 0.34) when CMA is added, and 0.27% (t = 1.29) when both RMW and CMA are added. Adjusted R² is 0.001, 0.051, 0.040, and 0.091 in those four specifications. None of these intercepts has a t-statistic above 2 in absolute value.</p>
+</div>
+<div id="grs-test" class="section level2" number="4.6">
+<h2><span class="header-section-number">4.6</span> GRS test</h2>
 <p>We implement the Gibbons, Ross, and Shanken (1989) test that the
 <span class="math inline">\(N\)</span> intercepts from time-series
 regressions of test-portfolio excess returns on the five factors are
@@ -2428,7 +2478,7 @@ is the only factor mean with a t-statistic above 3. The 2×3 size–B/M
 excess-return and alpha tables in Section 4.3 show that small high
 book-to-market has the highest average excess return and the largest
 alpha t-statistic. The GRS table shows that the GRS statistic on these
-six portfolios is not identified by construction.</p>
+six portfolios is not identified by construction. In the spanning regressions, adding CMA alone lowers the HML intercept, while adding RMW alone raises it, and none of the SMB spanning intercepts has a t-statistic above 2 in absolute value.</p>
 </div>
 </div>
 <div id="limitations" class="section level1" number="5">
@@ -2443,11 +2493,11 @@ rate is HKMA 1-month HIBOR. USD and CNY exchange rates convert book
 equity to HKD. Licensed WRDS extracts are cached locally under
 <code>data/</code> and are excluded from the public repository.</li>
 <li><strong>Delisted and inactive securities.</strong> Delisted or
-inactive Hong Kong HKD ordinary shares are included from
-Compustat Global when they are Hong Kong ordinary shares
-(<code>exchg</code> 170 and <code>tpci</code> 0) and are not excluded by
-the GEM or RMB stock-code ranges. If a delisting return is unavailable,
-it is not invented. An inactive security contributes only its available
+inactive Hong Kong HKD ordinary shares are included from Compustat
+Global when they are Hong Kong ordinary shares (<code>exchg</code> 170
+and <code>tpci</code> 0) and are not excluded by the GEM or RMB
+stock-code ranges. If a delisting return is unavailable, it is not
+invented. An inactive security contributes only its available
 consecutive monthly returns.</li>
 <li><strong>Coverage and timing.</strong> Compustat Global may not
 contain every Hong Kong security that later delisted. Exchange code 170
@@ -2484,10 +2534,7 @@ November 2026, the return sample starts in July 1997 because the June
 OP. Inactive Compustat securities are included, and no delisting return
 is invented. RMW is the only factor mean with a t-statistic above 3
 (0.59% per month, t = 3.24). HML is 0.49% (t = 1.98) and CMA is 0.37% (t
-= 1.93), both just under 2, and SMB is about zero (0.02%, t = 0.09). In
-the HML spanning regressions, the intercept stays positive and falls
-from 0.47% (t = 1.88) to 0.33% (t = 1.39), while adjusted R² rises from
-0.007 to 0.152. Small high book-to-market has the highest average excess
+= 1.93), both just under 2, and SMB is about zero (0.02%, t = 0.09). In the HML spanning regressions, adding RMW alone raises the intercept from 0.47% (t = 1.88) to 0.59% (t = 2.36), while adding CMA alone lowers it to 0.23% (t = 0.99). With both included, the intercept is 0.33% (t = 1.39) and stays positive. The SMB spanning intercepts range from −0.01% (t = −0.06) to 0.27% (t = 1.29), and none has a t-statistic above 2 in absolute value. Small high book-to-market has the highest average excess
 return, 0.78%, and the largest five-factor alpha t-statistic, 1.99. The
 GRS statistic on the six 2×3 size–B/M portfolios is not identified by
 construction. The size breakpoint is the median June market equity of
