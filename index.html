@@ -1514,6 +1514,52 @@ font-size: 0.95rem;
 color: #333;
 text-align: center;
 }
+
+@media (max-width: 767px) {
+  span.math.display {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  table.table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+#formation-year-counts table {
+  table-layout: fixed;
+  width: 100%;
+}
+#formation-year-counts table th,
+#formation-year-counts table td {
+  width: 16.6667%;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+@media (max-width: 767px) {
+  #formation-year-counts table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #formation-year-counts table th,
+  #formation-year-counts table td {
+    min-width: 90px;
+  }
+  #formation-year-counts caption {
+    position: sticky;
+    left: 0;
+    width: calc(100vw - 70px);
+    max-width: calc(100vw - 70px);
+  }
+}
 </style>
 <div id="introduction" class="section level1" number="1">
 <h1><span class="header-section-number">1</span> Introduction</h1>
@@ -1545,6 +1591,21 @@ construction, because those portfolios also define HML. The size
 breakpoint remains the median June market equity of the large-stock
 group.</p>
 </div>
+<p><strong>Short forms.</strong></p>
+<ul>
+<li>Mkt–RF: market return minus the risk-free rate</li>
+<li>SMB: small minus big</li>
+<li>HML: high minus low</li>
+<li>RMW: robust minus weak</li>
+<li>CMA: conservative minus aggressive</li>
+<li>B/M: book-to-market</li>
+<li>OP: operating profitability</li>
+<li>Inv: investment</li>
+<li>ME: market equity</li>
+<li>BE: book equity</li>
+<li>WRDS: Wharton Research Data Services</li>
+<li>HIBOR: Hong Kong Interbank Offered Rate</li>
+</ul>
 <div id="data-and-sample" class="section level1" number="2">
 <h1><span class="header-section-number">2</span> Data and sample</h1>
 <div id="universe-hong-kong-hkd-ordinary-shares-including-inactive-securities" class="section level2" number="2.1">
@@ -1620,22 +1681,22 @@ WRDS sample.</caption>
 <tbody>
 <tr class="odd">
 <td align="left">Active</td>
-<td align="left">FALSE</td>
+<td align="left">No</td>
 <td align="right">27</td>
 </tr>
 <tr class="even">
 <td align="left">Active</td>
-<td align="left">TRUE</td>
+<td align="left">Yes</td>
 <td align="right">2783</td>
 </tr>
 <tr class="odd">
 <td align="left">Inactive</td>
-<td align="left">FALSE</td>
+<td align="left">No</td>
 <td align="right">77</td>
 </tr>
 <tr class="even">
 <td align="left">Inactive</td>
-<td align="left">TRUE</td>
+<td align="left">Yes</td>
 <td align="right">1622</td>
 </tr>
 </tbody>
@@ -1730,11 +1791,11 @@ treated as the same pair. Other currencies are left missing for B/M.</p>
 formation)</h2>
 <p>Following Fama and French (2015) timing with HK adaptations:</p>
 <ol style="list-style-type: decimal">
-<li>Valid June month-end price and positive June volume.</li>
+<li>Valid June month-end price and positive June volume. A June price is needed to measure June market equity, and positive June volume means the stock traded in the formation month, so a price with no trading does not enter the sorts.</li>
 <li>June raw close ≥ HK$1 for eligibility in the 2×3
 <em>characteristic</em> sorts (the floor does not by itself drop a stock
-from the market return if it has ME and a return).</li>
-<li>Positive book equity for B/M.</li>
+from the market return if it has ME and a return). Very low-priced stocks can have noisy prices and unreliable returns, so this floor keeps them from affecting the size, book-to-market, profitability, and investment portfolios. It is a Hong Kong adaptation, not a Fama and French (2015) filter.</li>
+<li>Positive book equity for B/M. Book-to-market is not a comparable value measure when book equity is zero or negative, so those stocks are left out of the book-to-market sort.</li>
 <li><strong>Banks</strong> (Compustat SIC 6000–6199, the bank
 classification used here) stay in the value-weighted market return but
 are <strong>excluded</strong> from B/M, OP, and Inv sorts and those
@@ -1772,23 +1833,27 @@ large-stock group → Low/Neutral/High (B/M), Weak/Neutral/Robust (OP),
 Conservative/Neutral/Aggressive (Inv; low investment =
 Conservative).</li>
 </ul>
+<p>Stocks at or below the 30th percentile, between the 30th and 70th percentiles, and at or above the 70th percentile form the three groups, and those cutoffs are taken from the large-stock group, as in Fama and French (2015).</p>
 <p>The characteristics used in the June sorts are defined as follows. Size is June market equity:</p>
 <p><span class="math display">\[
 \mathrm{ME}_{\text{June}} = \mathrm{PRCCD}_{\text{June}} \times \mathrm{CSHOC}_{\text{June}}.
 \]</span></p>
+<p>PRCCD is the raw closing price, and CSHOC is common shares outstanding.</p>
 <p>Book-to-market at the June <span class="math inline">\(t\)</span> formation is book equity for the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>, divided by June <span class="math inline">\(t\)</span> market equity:</p>
 <p><span class="math display">\[
 \mathrm{B/M}_t = \frac{\mathrm{BE}_{t-1}}{\mathrm{ME}_{\text{June } t}}.
 \]</span></p>
 <p>Operating profitability uses accounts for the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>:</p>
 <p><span class="math display">\[
-\mathrm{OP}_{t-1} = \frac{\text{Revenue}_{t-1} - \text{COGS}_{t-1} - \text{SG\&amp;A}_{t-1} - |\text{Interest expense}_{t-1}|}{\mathrm{BE}_{t-1}}.
+\mathrm{OP}_{t-1} = \frac{\text{Revenue}_{t-1} - \text{COGS}_{t-1} - \text{SG$\&$A}_{t-1} - |\text{Interest expense}_{t-1}|}{\mathrm{BE}_{t-1}}.
 \]</span></p>
+<p>COGS is cost of goods sold, and SG&amp;A is selling, general, and administrative expense.</p>
 <p>If that numerator cannot be formed, operating profitability is operating income divided by book equity. The book-equity fallbacks are those in Section 2.3.</p>
 <p>Investment at the June <span class="math inline">\(t\)</span> formation is the growth in total assets from the fiscal year ending in calendar year <span class="math inline">\(t-2\)</span> to the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>:</p>
 <p><span class="math display">\[
 \mathrm{Inv}_t = \frac{\mathrm{AT}_{t-1}-\mathrm{AT}_{t-2}}{\mathrm{AT}_{t-2}}.
 \]</span></p>
+<p>AT is total assets.</p>
 <p>Independent 2×3 intersections, value-weighted with prior month-end ME
 (June ME for the first month after formation), held July–June.</p>
 </div>
@@ -1823,12 +1888,12 @@ counts</h2>
 exclude banks and missing characteristics).</caption>
 <thead>
 <tr class="header">
-<th align="right">formation_year</th>
-<th align="right">n_june</th>
-<th align="right">n_price_ge1</th>
-<th align="right">n_BM</th>
-<th align="right">n_OP</th>
-<th align="right">n_Inv</th>
+<th align="right">Formation year</th>
+<th align="right">June stocks</th>
+<th align="right">June price at least HK$1</th>
+<th align="right">B/M stocks</th>
+<th align="right">OP stocks</th>
+<th align="right">Investment stocks</th>
 </tr>
 </thead>
 <tbody>
@@ -2085,17 +2150,17 @@ table reports the year-by-year coverage.</p>
 OP).</caption>
 <thead>
 <tr class="header">
-<th align="left">op_method</th>
-<th align="right">n</th>
+<th align="left">Method</th>
+<th align="right">Firm-fiscal years</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td align="left">fallback</td>
+<td align="left">Operating-income fallback</td>
 <td align="right">6955</td>
 </tr>
 <tr class="even">
-<td align="left">primary</td>
+<td align="left">Primary formula</td>
 <td align="right">49769</td>
 </tr>
 </tbody>
@@ -2108,11 +2173,11 @@ OP).</caption>
 (complete-factor months only).</caption>
 <thead>
 <tr class="header">
-<th align="left">factor</th>
-<th align="left">mean</th>
-<th align="left">sd</th>
-<th align="right">t</th>
-<th align="right">n</th>
+<th align="left">Factor</th>
+<th align="left">Mean</th>
+<th align="left">Standard deviation</th>
+<th align="right">t-statistic</th>
+<th align="right">Months</th>
 </tr>
 </thead>
 <tbody>
@@ -2224,46 +2289,46 @@ the 353 complete-factor months, from July 1997 to November 2026.</p>
 portfolios.</caption>
 <thead>
 <tr class="header">
-<th align="left">size_bm</th>
-<th align="left">bm_bucket</th>
-<th align="left">mean_exret</th>
-<th align="right">n_months</th>
+<th align="left">Size</th>
+<th align="left">Book-to-market</th>
+<th align="left">Average excess return</th>
+<th align="right">Months</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td align="left">B</td>
-<td align="left">H</td>
+<td align="left">Big</td>
+<td align="left">High</td>
 <td align="left">0.53%</td>
 <td align="right">354</td>
 </tr>
 <tr class="even">
-<td align="left">B</td>
-<td align="left">L</td>
+<td align="left">Big</td>
+<td align="left">Low</td>
 <td align="left">0.38%</td>
 <td align="right">354</td>
 </tr>
 <tr class="odd">
-<td align="left">B</td>
-<td align="left">N</td>
+<td align="left">Big</td>
+<td align="left">Neutral</td>
 <td align="left">0.37%</td>
 <td align="right">354</td>
 </tr>
 <tr class="even">
-<td align="left">S</td>
-<td align="left">H</td>
+<td align="left">Small</td>
+<td align="left">High</td>
 <td align="left">0.78%</td>
 <td align="right">354</td>
 </tr>
 <tr class="odd">
-<td align="left">S</td>
-<td align="left">L</td>
+<td align="left">Small</td>
+<td align="left">Low</td>
 <td align="left">-0.06%</td>
 <td align="right">354</td>
 </tr>
 <tr class="even">
-<td align="left">S</td>
-<td align="left">N</td>
+<td align="left">Small</td>
+<td align="left">Neutral</td>
 <td align="left">0.39%</td>
 <td align="right">354</td>
 </tr>
@@ -2273,52 +2338,52 @@ portfolios.</caption>
 <caption>Five-factor alphas for 2×3 size–B/M portfolios.</caption>
 <thead>
 <tr class="header">
-<th align="left">size_bm</th>
-<th align="left">bm_bucket</th>
-<th align="left">alpha</th>
-<th align="right">t_alpha</th>
-<th align="right">n</th>
+<th align="left">Size</th>
+<th align="left">Book-to-market</th>
+<th align="left">Alpha</th>
+<th align="right">t-statistic</th>
+<th align="right">Months</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td align="left">B</td>
-<td align="left">H</td>
+<td align="left">Big</td>
+<td align="left">High</td>
 <td align="left">-0.15%</td>
 <td align="right">-1.05</td>
 <td align="right">353</td>
 </tr>
 <tr class="even">
-<td align="left">B</td>
-<td align="left">L</td>
+<td align="left">Big</td>
+<td align="left">Low</td>
 <td align="left">0.25%</td>
 <td align="right">1.64</td>
 <td align="right">353</td>
 </tr>
 <tr class="odd">
-<td align="left">B</td>
-<td align="left">N</td>
+<td align="left">Big</td>
+<td align="left">Neutral</td>
 <td align="left">0.02%</td>
 <td align="right">0.16</td>
 <td align="right">353</td>
 </tr>
 <tr class="even">
-<td align="left">S</td>
-<td align="left">H</td>
+<td align="left">Small</td>
+<td align="left">High</td>
 <td align="left">0.23%</td>
 <td align="right">1.99</td>
 <td align="right">353</td>
 </tr>
 <tr class="odd">
-<td align="left">S</td>
-<td align="left">L</td>
+<td align="left">Small</td>
+<td align="left">Low</td>
 <td align="left">-0.17%</td>
 <td align="right">-1.28</td>
 <td align="right">353</td>
 </tr>
 <tr class="even">
-<td align="left">S</td>
-<td align="left">N</td>
+<td align="left">Small</td>
+<td align="left">Neutral</td>
 <td align="left">-0.03%</td>
 <td align="right">-0.29</td>
 <td align="right">353</td>
@@ -2335,33 +2400,33 @@ for Hong Kong.</p>
 <caption>HML spanning regressions.</caption>
 <thead>
 <tr class="header">
-<th align="left">model</th>
-<th align="left">intercept</th>
+<th align="left">Model</th>
+<th align="left">Intercept</th>
 <th align="right">t-statistic</th>
 <th align="right">adjusted R²</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td align="left">HML ~ MktRF + SMB</td>
+<td align="left">HML ~ Mkt–RF + SMB</td>
 <td align="left">0.47%</td>
 <td align="right">1.88</td>
 <td align="right">0.007</td>
 </tr>
 <tr class="even">
-<td align="left">HML ~ MktRF + SMB + RMW</td>
+<td align="left">HML ~ Mkt–RF + SMB + RMW</td>
 <td align="left">0.59%</td>
 <td align="right">2.36</td>
 <td align="right">0.022</td>
 </tr>
 <tr class="odd">
-<td align="left">HML ~ MktRF + SMB + CMA</td>
+<td align="left">HML ~ Mkt–RF + SMB + CMA</td>
 <td align="left">0.23%</td>
 <td align="right">0.99</td>
 <td align="right">0.145</td>
 </tr>
 <tr class="even">
-<td align="left">HML ~ MktRF + SMB + RMW + CMA</td>
+<td align="left">HML ~ Mkt–RF + SMB + RMW + CMA</td>
 <td align="left">0.33%</td>
 <td align="right">1.39</td>
 <td align="right">0.152</td>
@@ -2377,33 +2442,33 @@ for Hong Kong.</p>
 <caption>SMB spanning regressions.</caption>
 <thead>
 <tr class="header">
-<th align="left">model</th>
-<th align="left">intercept</th>
+<th align="left">Model</th>
+<th align="left">Intercept</th>
 <th align="right">t-statistic</th>
 <th align="right">adjusted R²</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td align="left">SMB ~ MktRF + HML</td>
+<td align="left">SMB ~ Mkt–RF + HML</td>
 <td align="left">−0.01%</td>
 <td align="right">−0.06</td>
 <td align="right">0.001</td>
 </tr>
 <tr class="even">
-<td align="left">SMB ~ MktRF + HML + RMW</td>
+<td align="left">SMB ~ Mkt–RF + HML + RMW</td>
 <td align="left">0.19%</td>
 <td align="right">0.87</td>
 <td align="right">0.051</td>
 </tr>
 <tr class="odd">
-<td align="left">SMB ~ MktRF + HML + CMA</td>
+<td align="left">SMB ~ Mkt–RF + HML + CMA</td>
 <td align="left">0.07%</td>
 <td align="right">0.34</td>
 <td align="right">0.040</td>
 </tr>
 <tr class="even">
-<td align="left">SMB ~ MktRF + HML + RMW + CMA</td>
+<td align="left">SMB ~ Mkt–RF + HML + RMW + CMA</td>
 <td align="left">0.27%</td>
 <td align="right">1.29</td>
 <td align="right">0.091</td>
@@ -2447,12 +2512,12 @@ therefore report <span class="math inline">\(T\)</span>, <span class="math inlin
 </colgroup>
 <thead>
 <tr class="header">
-<th align="right">GRS_F</th>
-<th align="right">p_value</th>
-<th align="right">T</th>
-<th align="right">N</th>
-<th align="right">K</th>
-<th align="left">note</th>
+<th align="right">GRS F</th>
+<th align="right">p-value</th>
+<th align="right">Months</th>
+<th align="right">Portfolios</th>
+<th align="right">Factors</th>
+<th align="left">Note</th>
 </tr>
 </thead>
 <tbody>
@@ -2484,10 +2549,7 @@ formation). The June 1997 formation meets the floor, so usable formation
 years start in 1997.</td>
 </tr>
 <tr class="even">
-<td align="left">Usable June formation years (n_BM and n_OP &gt;= 30):
-1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008,
-2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020,
-2021, 2022, 2023, 2024, 2025, 2026</td>
+<td align="left">Every June formation from 1997 through 2026 has at least 30 stocks with size and B/M, and with OP.</td>
 </tr>
 <tr class="odd">
 <td align="left">Complete factor months: 353 (1997-07-01 to

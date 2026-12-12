@@ -20,6 +20,52 @@ footer.site-footer {
   color: #333;
   text-align: center;
 }
+
+@media (max-width: 767px) {
+  span.math.display {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  table.table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+#formation-year-counts table {
+  table-layout: fixed;
+  width: 100%;
+}
+#formation-year-counts table th,
+#formation-year-counts table td {
+  width: 16.6667%;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+@media (max-width: 767px) {
+  #formation-year-counts table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #formation-year-counts table th,
+  #formation-year-counts table td {
+    min-width: 90px;
+  }
+  #formation-year-counts caption {
+    position: sticky;
+    left: 0;
+    width: calc(100vw - 70px);
+    max-width: calc(100vw - 70px);
+  }
+}
 ```
 
 ```{r setup, include=FALSE}
@@ -154,6 +200,21 @@ Fama and French (2015) extend the three-factor model with profitability (RMW) an
 The construction is the locked June 2×3 design, including the size breakpoint equal to the median June market equity of the large-stock group. The universe is the Compustat Global security master, including active and inactive securities. Licensed WRDS extracts are cached locally under `data/` and are not part of the public repository.
 
 In the complete five-factor sample of 353 months, from July 1997 to November 2026, the return sample starts in July 1997 because the June 1997 formation meets the floor of 30 stocks with size and B/M, and with OP. RMW is the only factor mean with a t-statistic above 3 (0.59% per month, t = 3.24). HML is 0.49% (t = 1.98) and CMA is 0.37% (t = 1.93), both just under 2. SMB is about zero (0.02%, t = 0.09). Small high book-to-market has the highest average excess return in the 2×3 size–B/M portfolios, 0.78%, and the largest five-factor alpha t-statistic, 1.99. A joint GRS test on the six 2×3 size–B/M portfolios is not identified by construction, because those portfolios also define HML. The size breakpoint remains the median June market equity of the large-stock group.
+
+**Short forms.**
+
+- Mkt–RF: market return minus the risk-free rate
+- SMB: small minus big
+- HML: high minus low
+- RMW: robust minus weak
+- CMA: conservative minus aggressive
+- B/M: book-to-market
+- OP: operating profitability
+- Inv: investment
+- ME: market equity
+- BE: book equity
+- WRDS: Wharton Research Data Services
+- HIBOR: Hong Kong Interbank Offered Rate
 
 # Data and sample
 
@@ -394,6 +455,7 @@ px_range <- if (nrow(monthly_px) == 0) as.Date(c(NA, NA)) else range(monthly_px$
 
 ```{r inactive-entry-table}
 inactive_entry %>%
+  mutate(has_monthly_price = if_else(has_monthly_price, "Yes", "No")) %>%
   kable(
     col.names = c("Compustat security status", "Has monthly HKD price", "Securities"),
     caption = "How active and inactive Hong Kong ordinary shares enter the WRDS sample."
@@ -615,9 +677,9 @@ Compustat Global annual book equity can be reported in currencies other than HKD
 
 Following Fama and French (2015) timing with HK adaptations:
 
-1. Valid June month-end price and positive June volume.
-2. June raw close ≥ HK\$1 for eligibility in the 2×3 *characteristic* sorts (the floor does not by itself drop a stock from the market return if it has ME and a return).
-3. Positive book equity for B/M.
+1. Valid June month-end price and positive June volume. A June price is needed to measure June market equity, and positive June volume means the stock traded in the formation month, so a price with no trading does not enter the sorts.
+2. June raw close ≥ HK\$1 for eligibility in the 2×3 *characteristic* sorts (the floor does not by itself drop a stock from the market return if it has ME and a return). Very low-priced stocks can have noisy prices and unreliable returns, so this floor keeps them from affecting the size, book-to-market, profitability, and investment portfolios. It is a Hong Kong adaptation, not a Fama and French (2015) filter.
+3. Positive book equity for B/M. Book-to-market is not a comparable value measure when book equity is zero or negative, so those stocks are left out of the book-to-market sort.
 4. **Banks** (Compustat SIC 6000–6199, the bank classification used here) stay in the value-weighted market return but are **excluded** from B/M, OP, and Inv sorts and those breakpoint samples. Chapter 18A `-B` and WVR `-W` are not treated as banks. Insurers remain in the sorts unless their SIC is 6000–6199. Banks are excluded from the book-to-market, profitability, and investment sorts because their accounts are not comparable to those of non-bank firms. Their balance sheets are dominated by deposits and loans, their operating profit is mostly interest income, and their asset growth reflects lending and deposits. They stay in the value-weighted market because they are part of the Hong Kong equity market.
 5. A stock-month enters a value-weighted portfolio only if that month’s return and the applicable weight are non-missing. A monthly return is computed only when the previous observed month is the immediately preceding calendar month. Outside July, the value weight is prior month-end ME only when that prior observed row is the prior calendar month. July uses June formation ME. June ME is not carried across a missing month. This consecutive-month rule is a cleaning guard, not a new statistical test. Returns are never imputed.
 
@@ -628,11 +690,15 @@ Rebalance at end of June. Let the **large-stock group** be stocks with June ME a
 - **Size:** median June ME of the large-stock group → Small / Big.
 - **B/M, OP, Inv:** 30th and 70th percentiles in the large-stock group → Low/Neutral/High (B/M), Weak/Neutral/Robust (OP), Conservative/Neutral/Aggressive (Inv; low investment = Conservative).
 
+Stocks at or below the 30th percentile, between the 30th and 70th percentiles, and at or above the 70th percentile form the three groups, and those cutoffs are taken from the large-stock group, as in Fama and French (2015).
+
 The characteristics used in the June sorts are defined as follows. Size is June market equity:
 
 $$
 \mathrm{ME}_{\text{June}} = \mathrm{PRCCD}_{\text{June}} \times \mathrm{CSHOC}_{\text{June}}.
 $$
+
+PRCCD is the raw closing price, and CSHOC is common shares outstanding.
 
 Book-to-market at the June $t$ formation is book equity for the fiscal year ending in calendar year $t-1$, divided by June $t$ market equity:
 
@@ -643,8 +709,10 @@ $$
 Operating profitability uses accounts for the fiscal year ending in calendar year $t-1$:
 
 $$
-\mathrm{OP}_{t-1} = \frac{\text{Revenue}_{t-1} - \text{COGS}_{t-1} - \text{SG\&A}_{t-1} - |\text{Interest expense}_{t-1}|}{\mathrm{BE}_{t-1}}.
+\mathrm{OP}_{t-1} = \frac{\text{Revenue}_{t-1} - \text{COGS}_{t-1} - \text{SG$\&$A}_{t-1} - |\text{Interest expense}_{t-1}|}{\mathrm{BE}_{t-1}}.
 $$
+
+COGS is cost of goods sold, and SG&A is selling, general, and administrative expense.
 
 If that numerator cannot be formed, operating profitability is operating income divided by book equity. The book-equity fallbacks are those in Section 2.3.
 
@@ -653,6 +721,8 @@ Investment at the June $t$ formation is the growth in total assets from the fisc
 $$
 \mathrm{Inv}_t = \frac{\mathrm{AT}_{t-1}-\mathrm{AT}_{t-2}}{\mathrm{AT}_{t-2}}.
 $$
+
+AT is total assets.
 
 Independent 2×3 intersections, value-weighted with prior month-end ME (June ME for the first month after formation), held July–June.
 
@@ -1046,8 +1116,33 @@ start_note <- if (length(usable_years) == 0) {
 empty_port_notes <- tibble(
   note = c(
     start_note,
-    sprintf("Usable June formation years (n_BM and n_OP >= %d): %s",
-            min_n, paste(usable_years, collapse = ", ")),
+    {
+      yrs <- sort(unique(usable_years))
+      if (length(yrs) > 0 && identical(as.integer(yrs), as.integer(seq(min(yrs), max(yrs))))) {
+        sprintf(
+          "Every June formation from %d through %d has at least %d stocks with size and B/M, and with OP.",
+          min(yrs), max(yrs), min_n
+        )
+      } else if (length(yrs) == 0) {
+        sprintf(
+          "No June formation has at least %d stocks with size and B/M, and with OP.",
+          min_n
+        )
+      } else {
+        missing <- setdiff(seq(min(yrs), max(yrs)), yrs)
+        missing_txt <- if (length(missing) == 1) {
+          as.character(missing)
+        } else if (length(missing) == 2) {
+          paste(missing, collapse = " and ")
+        } else {
+          paste0(paste(missing[-length(missing)], collapse = ", "), ", and ", missing[length(missing)])
+        }
+        sprintf(
+          "June formations from %d through %d have at least %d stocks with size and B/M, and with OP, except %s.",
+          min(yrs), max(yrs), min_n, missing_txt
+        )
+      }
+    },
     sprintf("Complete factor months: %d (%s to %s)",
             nrow(factor_window),
             ifelse(nrow(factor_window) > 0, as.character(min(factor_window$month)), "NA"),
@@ -1073,7 +1168,10 @@ if (nrow(formation_counts) == 0) {
   # Display only: omit years with no usable B/M, OP, or Inv (do not alter formation_counts)
   formation_counts %>%
     filter(!(n_BM == 0 & n_OP == 0 & n_Inv == 0)) %>%
-    kable(caption = "June formation counts by year (price screen; B/M, OP, Inv exclude banks and missing characteristics).")
+    kable(
+      col.names = c("Formation year", "June stocks", "June price at least HK$1", "B/M stocks", "OP stocks", "Investment stocks"),
+      caption = "June formation counts by year (price screen; B/M, OP, Inv exclude banks and missing characteristics)."
+    )
 }
 ```
 
@@ -1081,7 +1179,13 @@ The June 1997 formation meets the floor of at least `r min_n` stocks with size a
 
 ```{r op-method-counts}
 if (nrow(op_counts)) {
-  op_counts %>% kable(caption = "OP construction method (firm-fiscal years with non-missing OP).")
+  op_counts %>%
+    mutate(op_method = case_when(
+      op_method == "primary" ~ "Primary formula",
+      op_method == "fallback" ~ "Operating-income fallback",
+      TRUE ~ op_method
+    )) %>%
+    kable(col.names = c("Method", "Firm-fiscal years"), caption = "OP construction method (firm-fiscal years with non-missing OP).")
 } else {
   cat("No OP observations in cache yet.\n")
 }
@@ -1107,7 +1211,7 @@ if (nrow(factor_window) >= 3) {
     mutate(across(c(mean, sd, t), as.numeric), n = as.integer(n)) %>%
     mutate(across(c(mean, sd), ~ percent(.x, accuracy = 0.01)),
            t = round(t, 2))
-  stats %>% kable(caption = "Monthly factor means, standard deviations, and t-statistics (complete-factor months only).")
+  stats %>% kable(col.names = c("Factor", "Mean", "Standard deviation", "t-statistic", "Months"), caption = "Monthly factor means, standard deviations, and t-statistics (complete-factor months only).")
 } else {
   cat("Insufficient complete factor months to report statistics ",
       "(need cached prices + fundamentals for enough formation years).\n")
@@ -1163,8 +1267,12 @@ if (nrow(factor_window) >= 3) {
 
   test_bm %>%
     select(size_bm, bm_bucket, mean_exret, n_months) %>%
-    mutate(mean_exret = percent(mean_exret, accuracy = 0.01)) %>%
-    kable(caption = "Average monthly excess returns: 2×3 size–B/M portfolios.")
+    mutate(
+      size_bm = recode(size_bm, S = "Small", B = "Big"),
+      bm_bucket = recode(bm_bucket, H = "High", L = "Low", N = "Neutral"),
+      mean_exret = percent(mean_exret, accuracy = 0.01)
+    ) %>%
+    kable(col.names = c("Size", "Book-to-market", "Average excess return", "Months"), caption = "Average monthly excess returns: 2×3 size–B/M portfolios.")
 } else {
   cat("Test portfolios not computed — incomplete factors.\n")
 }
@@ -1195,8 +1303,13 @@ if (nrow(factor_window) >= 3) {
     ungroup()
 
   alphas %>%
-    mutate(alpha = percent(alpha, accuracy = 0.01), t_alpha = round(t_alpha, 2)) %>%
-    kable(caption = "Five-factor alphas for 2×3 size–B/M portfolios.")
+    mutate(
+      size_bm = recode(size_bm, S = "Small", B = "Big"),
+      bm_bucket = recode(bm_bucket, H = "High", L = "Low", N = "Neutral"),
+      alpha = percent(alpha, accuracy = 0.01),
+      t_alpha = round(t_alpha, 2)
+    ) %>%
+    kable(col.names = c("Size", "Book-to-market", "Alpha", "t-statistic", "Months"), caption = "Five-factor alphas for 2×3 size–B/M portfolios.")
 }
 ```
 
@@ -1216,10 +1329,10 @@ if (nrow(factor_window) >= 12) {
   s4 <- summary(span4)$coefficients
   tibble(
     model = c(
-      "HML ~ MktRF + SMB",
-      "HML ~ MktRF + SMB + RMW",
-      "HML ~ MktRF + SMB + CMA",
-      "HML ~ MktRF + SMB + RMW + CMA"
+      "HML ~ Mkt–RF + SMB",
+      "HML ~ Mkt–RF + SMB + RMW",
+      "HML ~ Mkt–RF + SMB + CMA",
+      "HML ~ Mkt–RF + SMB + RMW + CMA"
     ),
     intercept = c(s1[1, 1], s2[1, 1], s3[1, 1], s4[1, 1]),
     t_intercept = c(s1[1, 3], s2[1, 3], s3[1, 3], s4[1, 3]),
@@ -1237,7 +1350,7 @@ if (nrow(factor_window) >= 12) {
       intercept = sub("^-", "\u2212", intercept),
       t_intercept = sub("^-", "\u2212", as.character(t_intercept))
     ) %>%
-    kable(col.names = c("model", "intercept", "t-statistic", "adjusted R²"), caption = "HML spanning regressions.")
+    kable(col.names = c("Model", "Intercept", "t-statistic", "adjusted R²"), caption = "HML spanning regressions.")
 } else {
   cat("HML spanning requires a longer complete-factor sample (need ≥ 12 months).\n")
 }
@@ -1261,10 +1374,10 @@ if (nrow(factor_window) >= 12) {
   s4 <- summary(smb_span4)$coefficients
   tibble(
     model = c(
-      "SMB ~ MktRF + HML",
-      "SMB ~ MktRF + HML + RMW",
-      "SMB ~ MktRF + HML + CMA",
-      "SMB ~ MktRF + HML + RMW + CMA"
+      "SMB ~ Mkt–RF + HML",
+      "SMB ~ Mkt–RF + HML + RMW",
+      "SMB ~ Mkt–RF + HML + CMA",
+      "SMB ~ Mkt–RF + HML + RMW + CMA"
     ),
     intercept = c(s1[1, 1], s2[1, 1], s3[1, 1], s4[1, 1]),
     t_intercept = c(s1[1, 3], s2[1, 3], s3[1, 3], s4[1, 3]),
@@ -1282,7 +1395,7 @@ if (nrow(factor_window) >= 12) {
       intercept = sub("^-", "\u2212", intercept),
       t_intercept = sub("^-", "\u2212", as.character(t_intercept))
     ) %>%
-    kable(col.names = c("model", "intercept", "t-statistic", "adjusted R²"), caption = "SMB spanning regressions.")
+    kable(col.names = c("Model", "Intercept", "t-statistic", "adjusted R²"), caption = "SMB spanning regressions.")
 } else {
   cat("SMB spanning requires a longer complete-factor sample (need ≥ 12 months).\n")
 }
@@ -1351,7 +1464,7 @@ if (exists("port_ret") && nrow(factor_window) >= 12) {
     p_value = signif(g$p, 3),
     T = g$T, N = g$N, K = g$K,
     note = g$note
-  ) %>% kable(caption = "GRS test on 2×3 size–B/M five-factor intercepts.")
+  ) %>% kable(col.names = c("GRS F", "p-value", "Months", "Portfolios", "Factors", "Note"), caption = "GRS test on 2×3 size–B/M five-factor intercepts.")
 } else {
   cat("GRS not computed — need test portfolio returns and ≥ 12 factor months.\n")
 }
