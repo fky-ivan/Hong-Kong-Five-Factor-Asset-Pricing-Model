@@ -1740,7 +1740,12 @@ classification used here) stay in the value-weighted market return but
 are <strong>excluded</strong> from B/M, OP, and Inv sorts and those
 breakpoint samples. Chapter 18A <code>-B</code> and WVR <code>-W</code>
 are not treated as banks. Insurers remain in the sorts unless their SIC
-is 6000–6199.</li>
+is 6000–6199. Banks are excluded from the book-to-market, profitability,
+and investment sorts because their accounts are not comparable to those
+of non-bank firms. Their balance sheets are dominated by deposits and
+loans, their operating profit is mostly interest income, and their asset
+growth reflects lending and deposits. They stay in the value-weighted
+market because they are part of the Hong Kong equity market.</li>
 <li>A stock-month enters a value-weighted portfolio only if that month’s
 return and the applicable weight are non-missing. A monthly return is
 computed only when the previous observed month is the immediately
@@ -1767,6 +1772,23 @@ large-stock group → Low/Neutral/High (B/M), Weak/Neutral/Robust (OP),
 Conservative/Neutral/Aggressive (Inv; low investment =
 Conservative).</li>
 </ul>
+<p>The characteristics used in the June sorts are defined as follows. Size is June market equity:</p>
+<p><span class="math display">\[
+\mathrm{ME}_{\text{June}} = \mathrm{PRCCD}_{\text{June}} \times \mathrm{CSHOC}_{\text{June}}.
+\]</span></p>
+<p>Book-to-market at the June <span class="math inline">\(t\)</span> formation is book equity for the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>, divided by June <span class="math inline">\(t\)</span> market equity:</p>
+<p><span class="math display">\[
+\mathrm{B/M}_t = \frac{\mathrm{BE}_{t-1}}{\mathrm{ME}_{\text{June } t}}.
+\]</span></p>
+<p>Operating profitability uses accounts for the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>:</p>
+<p><span class="math display">\[
+\mathrm{OP}_{t-1} = \frac{\text{Revenue}_{t-1} - \text{COGS}_{t-1} - \text{SG\&amp;A}_{t-1} - |\text{Interest expense}_{t-1}|}{\mathrm{BE}_{t-1}}.
+\]</span></p>
+<p>If that numerator cannot be formed, operating profitability is operating income divided by book equity. The book-equity fallbacks are those in Section 2.3.</p>
+<p>Investment at the June <span class="math inline">\(t\)</span> formation is the growth in total assets from the fiscal year ending in calendar year <span class="math inline">\(t-2\)</span> to the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>:</p>
+<p><span class="math display">\[
+\mathrm{Inv}_t = \frac{\mathrm{AT}_{t-1}-\mathrm{AT}_{t-2}}{\mathrm{AT}_{t-2}}.
+\]</span></p>
 <p>Independent 2×3 intersections, value-weighted with prior month-end ME
 (June ME for the first month after formation), held July–June.</p>
 </div>
