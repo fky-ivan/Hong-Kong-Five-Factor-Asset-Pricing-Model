@@ -11,7 +11,7 @@
 
 <meta name="author" content="Fan King Yeung Ivan" />
 
-<meta name="date" content="2026-12-11" />
+<meta name="date" content="2026-12-13" />
 
 <title>A Hong Kong Five-Factor Asset Pricing Model: WRDS Compustat Global Replication of Fama and French (2015)</title>
 
@@ -1500,7 +1500,7 @@ border-radius: 0px;
 <h1 class="title toc-ignore">A Hong Kong Five-Factor Asset Pricing
 Model: WRDS Compustat Global Replication of Fama and French (2015)</h1>
 <h4 class="author">Fan King Yeung Ivan</h4>
-<h4 class="date">11 December 2026</h4>
+<h4 class="date">13 December 2026</h4>
 
 </div>
 
@@ -1514,51 +1514,49 @@ font-size: 0.95rem;
 color: #333;
 text-align: center;
 }
-
 @media (max-width: 767px) {
-  span.math.display {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-  table.table {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
+span.math.display {
+display: block;
+max-width: 100%;
+overflow-x: auto;
+-webkit-overflow-scrolling: touch;
 }
-
+table.table {
+display: block;
+max-width: 100%;
+overflow-x: auto;
+-webkit-overflow-scrolling: touch;
+}
+}
 #formation-year-counts table {
-  table-layout: fixed;
-  width: 100%;
+table-layout: fixed;
+width: 100%;
 }
 #formation-year-counts table th,
 #formation-year-counts table td {
-  width: 16.6667%;
-  white-space: normal;
-  overflow-wrap: normal;
-  word-break: normal;
+width: 16.6667%;
+white-space: normal;
+overflow-wrap: normal;
+word-break: normal;
 }
 @media (max-width: 767px) {
-  #formation-year-counts table {
-    display: block;
-    width: 100%;
-    max-width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-  #formation-year-counts table th,
-  #formation-year-counts table td {
-    min-width: 90px;
-  }
-  #formation-year-counts caption {
-    position: sticky;
-    left: 0;
-    width: calc(100vw - 70px);
-    max-width: calc(100vw - 70px);
-  }
+#formation-year-counts table {
+display: block;
+width: 100%;
+max-width: 100%;
+overflow-x: auto;
+-webkit-overflow-scrolling: touch;
+}
+#formation-year-counts table th,
+#formation-year-counts table td {
+min-width: 90px;
+}
+#formation-year-counts caption {
+position: sticky;
+left: 0;
+width: calc(100vw - 70px);
+max-width: calc(100vw - 70px);
+}
 }
 </style>
 <div id="introduction" class="section level1" number="1">
@@ -1590,7 +1588,6 @@ A joint GRS test on the six 2×3 size–B/M portfolios is not identified by
 construction, because those portfolios also define HML. The size
 breakpoint remains the median June market equity of the large-stock
 group.</p>
-</div>
 <p><strong>Short forms.</strong></p>
 <ul>
 <li>Mkt–RF: market return minus the risk-free rate</li>
@@ -1606,6 +1603,7 @@ group.</p>
 <li>WRDS: Wharton Research Data Services</li>
 <li>HIBOR: Hong Kong Interbank Offered Rate</li>
 </ul>
+</div>
 <div id="data-and-sample" class="section level1" number="2">
 <h1><span class="header-section-number">2</span> Data and sample</h1>
 <div id="universe-hong-kong-hkd-ordinary-shares-including-inactive-securities" class="section level2" number="2.1">
@@ -1791,11 +1789,20 @@ treated as the same pair. Other currencies are left missing for B/M.</p>
 formation)</h2>
 <p>Following Fama and French (2015) timing with HK adaptations:</p>
 <ol style="list-style-type: decimal">
-<li>Valid June month-end price and positive June volume. A June price is needed to measure June market equity, and positive June volume means the stock traded in the formation month, so a price with no trading does not enter the sorts.</li>
+<li>Valid June month-end price and positive June volume. A June price is
+needed to measure June market equity, and positive June volume means the
+stock traded in the formation month, so a price with no trading does not
+enter the sorts.</li>
 <li>June raw close ≥ HK$1 for eligibility in the 2×3
 <em>characteristic</em> sorts (the floor does not by itself drop a stock
-from the market return if it has ME and a return). Very low-priced stocks can have noisy prices and unreliable returns, so this floor keeps them from affecting the size, book-to-market, profitability, and investment portfolios. It is a Hong Kong adaptation, not a Fama and French (2015) filter.</li>
-<li>Positive book equity for B/M. Book-to-market is not a comparable value measure when book equity is zero or negative, so those stocks are left out of the book-to-market sort.</li>
+from the market return if it has ME and a return). Very low-priced
+stocks can have noisy prices and unreliable returns, so this floor keeps
+them from affecting the size, book-to-market, profitability, and
+investment portfolios. It is a Hong Kong adaptation, not a Fama and
+French (2015) filter.</li>
+<li>Positive book equity for B/M. Book-to-market is not a comparable
+value measure when book equity is zero or negative, so those stocks are
+left out of the book-to-market sort.</li>
 <li><strong>Banks</strong> (Compustat SIC 6000–6199, the bank
 classification used here) stay in the value-weighted market return but
 are <strong>excluded</strong> from B/M, OP, and Inv sorts and those
@@ -1833,25 +1840,43 @@ large-stock group → Low/Neutral/High (B/M), Weak/Neutral/Robust (OP),
 Conservative/Neutral/Aggressive (Inv; low investment =
 Conservative).</li>
 </ul>
-<p>Stocks at or below the 30th percentile, between the 30th and 70th percentiles, and at or above the 70th percentile form the three groups, and those cutoffs are taken from the large-stock group, as in Fama and French (2015).</p>
-<p>The characteristics used in the June sorts are defined as follows. Size is June market equity:</p>
+<p>Stocks at or below the 30th percentile, between the 30th and 70th
+percentiles, and at or above the 70th percentile form the three groups,
+and those cutoffs are taken from the large-stock group, as in Fama and
+French (2015).</p>
+<p>The characteristics used in the June sorts are defined as follows.
+Size is June market equity:</p>
 <p><span class="math display">\[
-\mathrm{ME}_{\text{June}} = \mathrm{PRCCD}_{\text{June}} \times \mathrm{CSHOC}_{\text{June}}.
+\mathrm{ME}_{\text{June}} = \mathrm{PRCCD}_{\text{June}} \times
+\mathrm{CSHOC}_{\text{June}}.
 \]</span></p>
-<p>PRCCD is the raw closing price, and CSHOC is common shares outstanding.</p>
-<p>Book-to-market at the June <span class="math inline">\(t\)</span> formation is book equity for the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>, divided by June <span class="math inline">\(t\)</span> market equity:</p>
+<p>PRCCD is the raw closing price, and CSHOC is common shares
+outstanding.</p>
+<p>Book-to-market at the June <span class="math inline">\(t\)</span>
+formation is book equity for the fiscal year ending in calendar year
+<span class="math inline">\(t-1\)</span>, divided by June <span class="math inline">\(t\)</span> market equity:</p>
 <p><span class="math display">\[
 \mathrm{B/M}_t = \frac{\mathrm{BE}_{t-1}}{\mathrm{ME}_{\text{June } t}}.
 \]</span></p>
-<p>Operating profitability uses accounts for the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>:</p>
+<p>Operating profitability uses accounts for the fiscal year ending in
+calendar year <span class="math inline">\(t-1\)</span>:</p>
 <p><span class="math display">\[
-\mathrm{OP}_{t-1} = \frac{\text{Revenue}_{t-1} - \text{COGS}_{t-1} - \text{SG$\&$A}_{t-1} - |\text{Interest expense}_{t-1}|}{\mathrm{BE}_{t-1}}.
+\mathrm{OP}_{t-1} = \frac{\text{Revenue}_{t-1} - \text{COGS}_{t-1} -
+\text{SG$\&amp;$A}_{t-1} - |\text{Interest
+expense}_{t-1}|}{\mathrm{BE}_{t-1}}.
 \]</span></p>
-<p>COGS is cost of goods sold, and SG&amp;A is selling, general, and administrative expense.</p>
-<p>If that numerator cannot be formed, operating profitability is operating income divided by book equity. The book-equity fallbacks are those in Section 2.3.</p>
-<p>Investment at the June <span class="math inline">\(t\)</span> formation is the growth in total assets from the fiscal year ending in calendar year <span class="math inline">\(t-2\)</span> to the fiscal year ending in calendar year <span class="math inline">\(t-1\)</span>:</p>
+<p>COGS is cost of goods sold, and SG&amp;A is selling, general, and
+administrative expense.</p>
+<p>If that numerator cannot be formed, operating profitability is
+operating income divided by book equity. The book-equity fallbacks are
+those in Section 2.3.</p>
+<p>Investment at the June <span class="math inline">\(t\)</span>
+formation is the growth in total assets from the fiscal year ending in
+calendar year <span class="math inline">\(t-2\)</span> to the fiscal
+year ending in calendar year <span class="math inline">\(t-1\)</span>:</p>
 <p><span class="math display">\[
-\mathrm{Inv}_t = \frac{\mathrm{AT}_{t-1}-\mathrm{AT}_{t-2}}{\mathrm{AT}_{t-2}}.
+\mathrm{Inv}_t =
+\frac{\mathrm{AT}_{t-1}-\mathrm{AT}_{t-2}}{\mathrm{AT}_{t-2}}.
 \]</span></p>
 <p>AT is total assets.</p>
 <p>Independent 2×3 intersections, value-weighted with prior month-end ME
@@ -1886,6 +1911,14 @@ counts</h2>
 <table>
 <caption>June formation counts by year (price screen; B/M, OP, Inv
 exclude banks and missing characteristics).</caption>
+<colgroup>
+<col width="16%" />
+<col width="13%" />
+<col width="27%" />
+<col width="12%" />
+<col width="10%" />
+<col width="19%" />
+</colgroup>
 <thead>
 <tr class="header">
 <th align="right">Formation year</th>
@@ -2402,7 +2435,7 @@ for Hong Kong.</p>
 <tr class="header">
 <th align="left">Model</th>
 <th align="left">Intercept</th>
-<th align="right">t-statistic</th>
+<th align="left">t-statistic</th>
 <th align="right">adjusted R²</th>
 </tr>
 </thead>
@@ -2410,41 +2443,49 @@ for Hong Kong.</p>
 <tr class="odd">
 <td align="left">HML ~ Mkt–RF + SMB</td>
 <td align="left">0.47%</td>
-<td align="right">1.88</td>
+<td align="left">1.88</td>
 <td align="right">0.007</td>
 </tr>
 <tr class="even">
 <td align="left">HML ~ Mkt–RF + SMB + RMW</td>
 <td align="left">0.59%</td>
-<td align="right">2.36</td>
+<td align="left">2.36</td>
 <td align="right">0.022</td>
 </tr>
 <tr class="odd">
 <td align="left">HML ~ Mkt–RF + SMB + CMA</td>
 <td align="left">0.23%</td>
-<td align="right">0.99</td>
+<td align="left">0.99</td>
 <td align="right">0.145</td>
 </tr>
 <tr class="even">
 <td align="left">HML ~ Mkt–RF + SMB + RMW + CMA</td>
 <td align="left">0.33%</td>
-<td align="right">1.39</td>
+<td align="left">1.39</td>
 <td align="right">0.152</td>
 </tr>
 </tbody>
 </table>
-<p>The HML spanning regressions are ordinary least squares. Compared with HML on Mkt–RF and SMB, adding RMW alone raises the intercept from 0.47% (t = 1.88) to 0.59% (t = 2.36), while adjusted R² rises only from 0.007 to 0.022. Adding CMA alone lowers the intercept to 0.23% (t = 0.99) and raises adjusted R² to 0.145. With both RMW and CMA included, the intercept is 0.33% (t = 1.39) and adjusted R² is 0.152. The lower HML intercept is associated with CMA, not with RMW, and the intercept stays positive in every specification.</p>
+<p>The HML spanning regressions are ordinary least squares. Compared
+with HML on Mkt–RF and SMB, adding RMW alone raises the intercept from
+0.47% (t = 1.88) to 0.59% (t = 2.36), while adjusted R² rises only from
+0.007 to 0.022. Adding CMA alone lowers the intercept to 0.23% (t =
+0.99) and raises adjusted R² to 0.145. With both RMW and CMA included,
+the intercept is 0.33% (t = 1.39) and adjusted R² is 0.152. The lower
+HML intercept is associated with CMA, not with RMW, and the intercept
+stays positive in every specification.</p>
 </div>
 <div id="smb-spanning" class="section level2" number="4.5">
 <h2><span class="header-section-number">4.5</span> SMB spanning</h2>
-<p>This section tests whether SMB is redundant once the other factors are included.</p>
+<p>This section tests whether SMB is redundant once the other factors
+are included.</p>
 <table>
 <caption>SMB spanning regressions.</caption>
 <thead>
 <tr class="header">
 <th align="left">Model</th>
 <th align="left">Intercept</th>
-<th align="right">t-statistic</th>
+<th align="left">t-statistic</th>
 <th align="right">adjusted R²</th>
 </tr>
 </thead>
@@ -2452,30 +2493,35 @@ for Hong Kong.</p>
 <tr class="odd">
 <td align="left">SMB ~ Mkt–RF + HML</td>
 <td align="left">−0.01%</td>
-<td align="right">−0.06</td>
+<td align="left">−0.06</td>
 <td align="right">0.001</td>
 </tr>
 <tr class="even">
 <td align="left">SMB ~ Mkt–RF + HML + RMW</td>
 <td align="left">0.19%</td>
-<td align="right">0.87</td>
+<td align="left">0.87</td>
 <td align="right">0.051</td>
 </tr>
 <tr class="odd">
 <td align="left">SMB ~ Mkt–RF + HML + CMA</td>
 <td align="left">0.07%</td>
-<td align="right">0.34</td>
+<td align="left">0.34</td>
 <td align="right">0.040</td>
 </tr>
 <tr class="even">
 <td align="left">SMB ~ Mkt–RF + HML + RMW + CMA</td>
 <td align="left">0.27%</td>
-<td align="right">1.29</td>
+<td align="left">1.29</td>
 <td align="right">0.091</td>
 </tr>
 </tbody>
 </table>
-<p>The SMB spanning regressions are ordinary least squares. The intercept is −0.01% (t = −0.06) when SMB is regressed on Mkt–RF and HML, 0.19% (t = 0.87) when RMW is added, 0.07% (t = 0.34) when CMA is added, and 0.27% (t = 1.29) when both RMW and CMA are added. Adjusted R² is 0.001, 0.051, 0.040, and 0.091 in those four specifications. None of these intercepts has a t-statistic above 2 in absolute value.</p>
+<p>The SMB spanning regressions are ordinary least squares. The
+intercept is −0.01% (t = −0.06) when SMB is regressed on Mkt–RF and HML,
+0.19% (t = 0.87) when RMW is added, 0.07% (t = 0.34) when CMA is added,
+and 0.27% (t = 1.29) when both RMW and CMA are added. Adjusted R² is
+0.001, 0.051, 0.040, and 0.091 in those four specifications. None of
+these intercepts has a t-statistic above 2 in absolute value.</p>
 </div>
 <div id="grs-test" class="section level2" number="4.6">
 <h2><span class="header-section-number">4.6</span> GRS test</h2>
@@ -2503,12 +2549,12 @@ therefore report <span class="math inline">\(T\)</span>, <span class="math inlin
 <table>
 <caption>GRS test on 2×3 size–B/M five-factor intercepts.</caption>
 <colgroup>
+<col width="4%" />
 <col width="5%" />
-<col width="6%" />
-<col width="3%" />
-<col width="2%" />
-<col width="2%" />
-<col width="79%" />
+<col width="5%" />
+<col width="8%" />
+<col width="5%" />
+<col width="70%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -2549,7 +2595,8 @@ formation). The June 1997 formation meets the floor, so usable formation
 years start in 1997.</td>
 </tr>
 <tr class="even">
-<td align="left">Every June formation from 1997 through 2026 has at least 30 stocks with size and B/M, and with OP.</td>
+<td align="left">Every June formation from 1997 through 2026 has at
+least 30 stocks with size and B/M, and with OP.</td>
 </tr>
 <tr class="odd">
 <td align="left">Complete factor months: 353 (1997-07-01 to
@@ -2562,7 +2609,411 @@ is the only factor mean with a t-statistic above 3. The 2×3 size–B/M
 excess-return and alpha tables in Section 4.3 show that small high
 book-to-market has the highest average excess return and the largest
 alpha t-statistic. The GRS table shows that the GRS statistic on these
-six portfolios is not identified by construction. In the spanning regressions, adding CMA alone lowers the HML intercept, while adding RMW alone raises it, and none of the SMB spanning intercepts has a t-statistic above 2 in absolute value.</p>
+six portfolios is not identified by construction. In the spanning
+regressions, adding CMA alone lowers the HML intercept, while adding RMW
+alone raises it, and none of the SMB spanning intercepts has a
+t-statistic above 2 in absolute value.</p>
+</div>
+<div id="robustness" class="section level2" number="4.7">
+<h2><span class="header-section-number">4.7</span> Robustness</h2>
+<p>The full-sample factors remain the main result. The checks below are
+reported beside that sample, not instead of it. They report factor means
+and ordinary t-statistics only. They do not report subsample alphas.
+Significance is judged against 2.</p>
+<div id="hk1-floor" class="section level3" number="4.7.1">
+<h3><span class="header-section-number">4.7.1</span> HK$1 floor</h3>
+<p>The HK$1 June price screen is a Hong Kong adaptation, not a Fama and
+French (2015) filter. It keeps very low-priced stocks, whose prices and
+returns can be noisy, out of the size, book-to-market, profitability, and
+investment sorts. This check asks whether that floor changes the factor
+means. The factors are rebuilt without the HK$1 June price screen. A valid
+June price and positive June volume are still required, and banks and
+non-positive book equity stay out of the book-to-market, profitability,
+and investment sorts. The no-floor rebuild chooses its own usable
+formation years, using the same rule: at least 30 stocks with size and
+B/M, and with OP, and not before the intended June 1997 formation. Every
+month in which the no-floor five factors are all available is kept.</p>
+<table>
+<caption>Factor means and t-statistics with and without the HK$1 June
+price screen.</caption>
+<thead>
+<tr class="header">
+<th align="left">Design</th>
+<th align="left">Factor</th>
+<th align="left">Mean</th>
+<th align="right">t-statistic</th>
+<th align="right">Months</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Current design</td>
+<td align="left">Mkt–RF</td>
+<td align="left">0.43%</td>
+<td align="right">1.18</td>
+<td align="right">353</td>
+</tr>
+<tr class="even">
+<td align="left">Current design</td>
+<td align="left">SMB</td>
+<td align="left">0.02%</td>
+<td align="right">0.09</td>
+<td align="right">353</td>
+</tr>
+<tr class="odd">
+<td align="left">Current design</td>
+<td align="left">HML</td>
+<td align="left">0.49%</td>
+<td align="right">1.98</td>
+<td align="right">353</td>
+</tr>
+<tr class="even">
+<td align="left">Current design</td>
+<td align="left">RMW</td>
+<td align="left">0.59%</td>
+<td align="right">3.24</td>
+<td align="right">353</td>
+</tr>
+<tr class="odd">
+<td align="left">Current design</td>
+<td align="left">CMA</td>
+<td align="left">0.37%</td>
+<td align="right">1.93</td>
+<td align="right">353</td>
+</tr>
+<tr class="even">
+<td align="left">Without HK$1 floor</td>
+<td align="left">Mkt–RF</td>
+<td align="left">0.42%</td>
+<td align="right">1.16</td>
+<td align="right">353</td>
+</tr>
+<tr class="odd">
+<td align="left">Without HK$1 floor</td>
+<td align="left">SMB</td>
+<td align="left">-0.02%</td>
+<td align="right">-0.08</td>
+<td align="right">353</td>
+</tr>
+<tr class="even">
+<td align="left">Without HK$1 floor</td>
+<td align="left">HML</td>
+<td align="left">0.69%</td>
+<td align="right">3.44</td>
+<td align="right">353</td>
+</tr>
+<tr class="odd">
+<td align="left">Without HK$1 floor</td>
+<td align="left">RMW</td>
+<td align="left">0.65%</td>
+<td align="right">3.63</td>
+<td align="right">353</td>
+</tr>
+<tr class="even">
+<td align="left">Without HK$1 floor</td>
+<td align="left">CMA</td>
+<td align="left">0.19%</td>
+<td align="right">1.21</td>
+<td align="right">353</td>
+</tr>
+</tbody>
+</table>
+<p>Without the HK$1 floor, the sample is still 353 months. Mkt–RF is
+0.42% (t = 1.16), close to 0.43% (t = 1.18) in the current design, and
+SMB is −0.02% (t = −0.08), close to 0.02% (t = 0.09). HML rises from
+0.49% (t = 1.98) to 0.69% (t = 3.44), and RMW rises from 0.59% (t = 3.24)
+to 0.65% (t = 3.63). CMA falls from 0.37% (t = 1.93) to 0.19% (t = 1.21).
+Dropping the floor leaves the market and size premia about the same,
+makes HML larger and above 2, and makes CMA smaller.</p>
+</div>
+<div id="stock-connect-and-the-2018-listing-regime" class="section level3" number="4.7.2">
+<h3><span class="header-section-number">4.7.2</span> Stock Connect and
+the 2018 listing regime</h3>
+<p>Stock Connect changed who can trade Hong Kong stocks, and the 2018
+listing regime changed which companies could list. These checks ask
+whether the factor means differ before and after each change.</p>
+<p>The 2018 listing regime is the package of Main Board rule changes
+that took effect on 30 April 2018. HKEX introduced it so that high-growth
+companies in emerging and innovative sectors could list in Hong Kong,
+including companies that had been listing in the United States instead.
+Before that, the market was concentrated in traditional industries. At
+the end of 2017, financials and property and construction together were
+over 43.3% of market capitalization and 41.7% of cash market turnover.
+Information technology, which HKEX treats as the only representative
+new-economy industry before 2018, was about 14.6% of market
+capitalization and 21.6% of turnover. HKEX also notes that, from 2008 to
+2017, 81 Chinese new-economy companies large enough for a Main Board
+listing chose the US instead, and 39 of those had weighted voting
+rights.</p>
+<p>The package added three chapters. Chapter 8A let innovative companies
+list with weighted voting rights, so founders could keep more votes than
+their shareholding. The weighted votes were capped at ten times an
+ordinary share. A new applicant needed market capitalization of at least
+HK$40 billion, or at least HK$10 billion plus revenue of at least HK$1
+billion. Chapter 18A let pre-revenue biotech companies list even if they
+failed the usual profit, revenue, and cash-flow tests, because they were
+still developing products. The minimum expected market capitalization was
+HK$1.5 billion. Chapter 19C opened a concessionary secondary-listing
+route for Greater China and international companies already listed on a
+qualifying exchange, including Greater China companies that previously
+could not secondary list in Hong Kong. Alibaba's secondary listing in
+November 2019 raised about HK$101 billion.</p>
+<p>The mix of listed companies then changed over the following years,
+not on the rule date itself. By the second anniversary, new-economy
+companies listed since the regime took effect were 17% of Hong Kong
+market capitalization. By the end of 2025, new-economy industries,
+meaning consumer discretionary, healthcare, and information technology,
+were 48.2% of market capitalization and 59.4% of cash market turnover,
+while financials and property and construction together were 27.4% of
+market capitalization and 18.3% of turnover. Later additions, such as
+SPACs and specialist technology companies under Chapter 18C, came after
+2018 and are not part of that 30 April 2018 package.</p>
+<p>The complete-factor months are split at the November 2014 Stock
+Connect launch, and separately at 30 April 2018. These are two splits of
+the same full sample, not a split into three periods. The stretch from
+December 2014 through April 2018 is not a separate window, and the
+window after November 2014 overlaps the window after April 2018.</p>
+<p>Stock Connect: July 1997 to November 2014, and December 2014 to
+November 2026. Listing regime: July 1997 to April 2018, and May 2018 to
+November 2026. The factors in each window are the full-sample factors.
+They are not rebuilt.</p>
+<table>
+<caption>Factor means and t-statistics beside the full sample, split at
+Stock Connect and at the 2018 listing regime.</caption>
+<colgroup>
+<col width="23%" />
+<col width="36%" />
+<col width="8%" />
+<col width="8%" />
+<col width="14%" />
+<col width="8%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Check</th>
+<th align="left">Window</th>
+<th align="left">Factor</th>
+<th align="left">Mean</th>
+<th align="right">t-statistic</th>
+<th align="right">Months</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Full sample</td>
+<td align="left">July 1997 to November 2026</td>
+<td align="left">Mkt–RF</td>
+<td align="left">0.43%</td>
+<td align="right">1.18</td>
+<td align="right">353</td>
+</tr>
+<tr class="even">
+<td align="left">Full sample</td>
+<td align="left">July 1997 to November 2026</td>
+<td align="left">SMB</td>
+<td align="left">0.02%</td>
+<td align="right">0.09</td>
+<td align="right">353</td>
+</tr>
+<tr class="odd">
+<td align="left">Full sample</td>
+<td align="left">July 1997 to November 2026</td>
+<td align="left">HML</td>
+<td align="left">0.49%</td>
+<td align="right">1.98</td>
+<td align="right">353</td>
+</tr>
+<tr class="even">
+<td align="left">Full sample</td>
+<td align="left">July 1997 to November 2026</td>
+<td align="left">RMW</td>
+<td align="left">0.59%</td>
+<td align="right">3.24</td>
+<td align="right">353</td>
+</tr>
+<tr class="odd">
+<td align="left">Full sample</td>
+<td align="left">July 1997 to November 2026</td>
+<td align="left">CMA</td>
+<td align="left">0.37%</td>
+<td align="right">1.93</td>
+<td align="right">353</td>
+</tr>
+<tr class="even">
+<td align="left">Stock Connect</td>
+<td align="left">July 1997 to November 2014</td>
+<td align="left">Mkt–RF</td>
+<td align="left">0.60%</td>
+<td align="right">1.16</td>
+<td align="right">209</td>
+</tr>
+<tr class="odd">
+<td align="left">Stock Connect</td>
+<td align="left">July 1997 to November 2014</td>
+<td align="left">SMB</td>
+<td align="left">0.14%</td>
+<td align="right">0.45</td>
+<td align="right">209</td>
+</tr>
+<tr class="even">
+<td align="left">Stock Connect</td>
+<td align="left">July 1997 to November 2014</td>
+<td align="left">HML</td>
+<td align="left">0.28%</td>
+<td align="right">0.88</td>
+<td align="right">209</td>
+</tr>
+<tr class="odd">
+<td align="left">Stock Connect</td>
+<td align="left">July 1997 to November 2014</td>
+<td align="left">RMW</td>
+<td align="left">0.53%</td>
+<td align="right">2.05</td>
+<td align="right">209</td>
+</tr>
+<tr class="even">
+<td align="left">Stock Connect</td>
+<td align="left">July 1997 to November 2014</td>
+<td align="left">CMA</td>
+<td align="left">0.46%</td>
+<td align="right">1.83</td>
+<td align="right">209</td>
+</tr>
+<tr class="odd">
+<td align="left">Stock Connect</td>
+<td align="left">December 2014 to November 2026</td>
+<td align="left">Mkt–RF</td>
+<td align="left">0.19%</td>
+<td align="right">0.38</td>
+<td align="right">144</td>
+</tr>
+<tr class="even">
+<td align="left">Stock Connect</td>
+<td align="left">December 2014 to November 2026</td>
+<td align="left">SMB</td>
+<td align="left">-0.16%</td>
+<td align="right">-0.60</td>
+<td align="right">144</td>
+</tr>
+<tr class="odd">
+<td align="left">Stock Connect</td>
+<td align="left">December 2014 to November 2026</td>
+<td align="left">HML</td>
+<td align="left">0.79%</td>
+<td align="right">2.05</td>
+<td align="right">144</td>
+</tr>
+<tr class="even">
+<td align="left">Stock Connect</td>
+<td align="left">December 2014 to November 2026</td>
+<td align="left">RMW</td>
+<td align="left">0.66%</td>
+<td align="right">2.86</td>
+<td align="right">144</td>
+</tr>
+<tr class="odd">
+<td align="left">Stock Connect</td>
+<td align="left">December 2014 to November 2026</td>
+<td align="left">CMA</td>
+<td align="left">0.25%</td>
+<td align="right">0.81</td>
+<td align="right">144</td>
+</tr>
+<tr class="even">
+<td align="left">2018 listing regime</td>
+<td align="left">July 1997 to April 2018</td>
+<td align="left">Mkt–RF</td>
+<td align="left">0.64%</td>
+<td align="right">1.42</td>
+<td align="right">250</td>
+</tr>
+<tr class="odd">
+<td align="left">2018 listing regime</td>
+<td align="left">July 1997 to April 2018</td>
+<td align="left">SMB</td>
+<td align="left">0.10%</td>
+<td align="right">0.37</td>
+<td align="right">250</td>
+</tr>
+<tr class="even">
+<td align="left">2018 listing regime</td>
+<td align="left">July 1997 to April 2018</td>
+<td align="left">HML</td>
+<td align="left">0.23%</td>
+<td align="right">0.81</td>
+<td align="right">250</td>
+</tr>
+<tr class="odd">
+<td align="left">2018 listing regime</td>
+<td align="left">July 1997 to April 2018</td>
+<td align="left">RMW</td>
+<td align="left">0.55%</td>
+<td align="right">2.42</td>
+<td align="right">250</td>
+</tr>
+<tr class="even">
+<td align="left">2018 listing regime</td>
+<td align="left">July 1997 to April 2018</td>
+<td align="left">CMA</td>
+<td align="left">0.35%</td>
+<td align="right">1.62</td>
+<td align="right">250</td>
+</tr>
+<tr class="odd">
+<td align="left">2018 listing regime</td>
+<td align="left">May 2018 to November 2026</td>
+<td align="left">Mkt–RF</td>
+<td align="left">-0.08%</td>
+<td align="right">-0.13</td>
+<td align="right">103</td>
+</tr>
+<tr class="even">
+<td align="left">2018 listing regime</td>
+<td align="left">May 2018 to November 2026</td>
+<td align="left">SMB</td>
+<td align="left">-0.18%</td>
+<td align="right">-0.66</td>
+<td align="right">103</td>
+</tr>
+<tr class="odd">
+<td align="left">2018 listing regime</td>
+<td align="left">May 2018 to November 2026</td>
+<td align="left">HML</td>
+<td align="left">1.13%</td>
+<td align="right">2.28</td>
+<td align="right">103</td>
+</tr>
+<tr class="even">
+<td align="left">2018 listing regime</td>
+<td align="left">May 2018 to November 2026</td>
+<td align="left">RMW</td>
+<td align="left">0.68%</td>
+<td align="right">2.34</td>
+<td align="right">103</td>
+</tr>
+<tr class="odd">
+<td align="left">2018 listing regime</td>
+<td align="left">May 2018 to November 2026</td>
+<td align="left">CMA</td>
+<td align="left">0.43%</td>
+<td align="right">1.06</td>
+<td align="right">103</td>
+</tr>
+</tbody>
+</table>
+<p>Before Stock Connect, July 1997 to November 2014, 209 months, HML is
+0.28% (t = 0.88) and RMW is 0.53% (t = 2.05). After Stock Connect,
+December 2014 to November 2026, 144 months, HML is 0.79% (t = 2.05) and
+RMW is 0.66% (t = 2.86). Before the listing regime, July 1997 to April
+2018, 250 months, HML is 0.23% (t = 0.81) and RMW is 0.55% (t = 2.42).
+After the listing regime, May 2018 to November 2026, 103 months, HML is
+1.13% (t = 2.28) and RMW is 0.68% (t = 2.34). In both splits, HML is
+below 2 before the change and above 2 after it, while RMW is above 2 on
+both sides. SMB stays below 2 in absolute value in every window. These
+windows compare means. They do not show that either change caused the
+difference, and the later listing-regime window also overlaps the period
+after Stock Connect.</p>
+</div>
 </div>
 </div>
 <div id="limitations" class="section level1" number="5">
@@ -2570,20 +3021,20 @@ six portfolios is not identified by construction. In the spanning regressions, a
 <p>This WRDS version uses Compustat Global for prices and annual
 accounts. The main limitations:</p>
 <ol style="list-style-type: decimal">
-<li><strong>Sources.</strong> Prices, annual accounts, and the security
-master are WRDS Compustat Global. The universe is the Compustat Global
-security master, including active and inactive securities. The risk-free
-rate is HKMA 1-month HIBOR. USD and CNY exchange rates convert book
-equity to HKD. Licensed WRDS extracts are cached locally under
-<code>data/</code> and are excluded from the public repository.</li>
-<li><strong>Delisted and inactive securities.</strong> Delisted or
+<li><p><strong>Sources.</strong> Prices, annual accounts, and the
+security master are WRDS Compustat Global. The universe is the Compustat
+Global security master, including active and inactive securities. The
+risk-free rate is HKMA 1-month HIBOR. USD and CNY exchange rates convert
+book equity to HKD. Licensed WRDS extracts are cached locally under
+<code>data/</code> and are excluded from the public repository.</p></li>
+<li><p><strong>Delisted and inactive securities.</strong> Delisted or
 inactive Hong Kong HKD ordinary shares are included from Compustat
 Global when they are Hong Kong ordinary shares (<code>exchg</code> 170
 and <code>tpci</code> 0) and are not excluded by the GEM or RMB
 stock-code ranges. If a delisting return is unavailable, it is not
 invented. An inactive security contributes only its available
-consecutive monthly returns.</li>
-<li><strong>Coverage and timing.</strong> Compustat Global may not
+consecutive monthly returns.</p></li>
+<li><p><strong>Coverage and timing.</strong> Compustat Global may not
 contain every Hong Kong security that later delisted. Exchange code 170
 does not separate GEM from the Main Board; the GEM and RMB exclusions
 use a numeric Compustat ticker when one is present. The
@@ -2595,8 +3046,8 @@ fundamentals from 1994-01-01, because investment at the June 1997
 formation uses assets for fiscal years ending in 1996 and 1995. July
 1997 is not forced if that June formation is below the floor of 30
 stocks with size and B/M, and with OP; the code then starts at the first
-later July that meets the floor.</li>
-<li><strong>Measurement.</strong> Monthly shares outstanding are the
+later July that meets the floor.</p></li>
+<li><p><strong>Measurement.</strong> Monthly shares outstanding are the
 last non-missing Compustat <code>CSHOC</code> within that calendar
 month, and market equity is that month’s raw close times that month’s
 shares. A missing month-end share count is not filled from a later
@@ -2607,8 +3058,10 @@ rates; other reporting currencies are left missing for B/M. Annual
 Compustat fundamentals are conventionally in millions of the reporting
 currency, while market equity is price times a share count.
 Book-to-market is used for within-year ranks, so a common millions scale
-does not change the breakpoints.</li>
-<li><strong>Portfolio weights.</strong> This note does not estimate optimal portfolio weights for a combination of the factor portfolios.</li>
+does not change the breakpoints.</p></li>
+<li><p><strong>Portfolio weights.</strong> This note does not estimate
+optimal portfolio weights for a combination of the factor
+portfolios.</p></li>
 </ol>
 </div>
 <div id="conclusion" class="section level1" number="6">
@@ -2619,7 +3072,13 @@ November 2026, the return sample starts in July 1997 because the June
 OP. Inactive Compustat securities are included, and no delisting return
 is invented. RMW is the only factor mean with a t-statistic above 3
 (0.59% per month, t = 3.24). HML is 0.49% (t = 1.98) and CMA is 0.37% (t
-= 1.93), both just under 2, and SMB is about zero (0.02%, t = 0.09). In the HML spanning regressions, adding RMW alone raises the intercept from 0.47% (t = 1.88) to 0.59% (t = 2.36), while adding CMA alone lowers it to 0.23% (t = 0.99). With both included, the intercept is 0.33% (t = 1.39) and stays positive. The SMB spanning intercepts range from −0.01% (t = −0.06) to 0.27% (t = 1.29), and none has a t-statistic above 2 in absolute value. Small high book-to-market has the highest average excess
+= 1.93), both just under 2, and SMB is about zero (0.02%, t = 0.09). In
+the HML spanning regressions, adding RMW alone raises the intercept from
+0.47% (t = 1.88) to 0.59% (t = 2.36), while adding CMA alone lowers it
+to 0.23% (t = 0.99). With both included, the intercept is 0.33% (t =
+1.39) and stays positive. The SMB spanning intercepts range from −0.01%
+(t = −0.06) to 0.27% (t = 1.29), and none has a t-statistic above 2 in
+absolute value. Small high book-to-market has the highest average excess
 return, 0.78%, and the largest five-factor alpha t-statistic, 1.99. The
 GRS statistic on the six 2×3 size–B/M portfolios is not identified by
 construction. The size breakpoint is the median June market equity of

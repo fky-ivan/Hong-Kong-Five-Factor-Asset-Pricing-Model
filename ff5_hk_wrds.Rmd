@@ -1476,6 +1476,280 @@ empty_port_notes %>% kable(col.names = c("Construction notes"), caption = "Sampl
 
 The factor-means and correlation tables in Section 4.2 show that RMW is the only factor mean with a t-statistic above 3. The 2×3 size–B/M excess-return and alpha tables in Section 4.3 show that small high book-to-market has the highest average excess return and the largest alpha t-statistic. The GRS table shows that the GRS statistic on these six portfolios is not identified by construction. In the spanning regressions, adding CMA alone lowers the HML intercept, while adding RMW alone raises it, and none of the SMB spanning intercepts has a t-statistic above 2 in absolute value.
 
+## Robustness
+
+The full-sample factors remain the main result. The checks below are reported beside that sample, not instead of it. They report factor means and ordinary t-statistics only. They do not report subsample alphas. Significance is judged against 2.
+
+### HK$1 floor
+
+The HK$1 June price screen is a Hong Kong adaptation, not a Fama and French (2015) filter. It keeps very low-priced stocks, whose prices and returns can be noisy, out of the size, book-to-market, profitability, and investment sorts. This check asks whether that floor changes the factor means. The factors are rebuilt without the HK$1 June price screen. A valid June price and positive June volume are still required, and banks and non-positive book equity stay out of the book-to-market, profitability, and investment sorts. The no-floor rebuild chooses its own usable formation years, using the same rule: at least 30 stocks with size and B/M, and with OP, and not before the intended June 1997 formation. Every month in which the no-floor five factors are all available is kept.
+
+```{r robustness-price-floor}
+factor_stat_rows <- function(fw, design) {
+  bind_rows(
+    as_tibble_row(c(factor = "Mkt–RF", as.list(fstat(fw$mkt_rf)))),
+    as_tibble_row(c(factor = "SMB", as.list(fstat(fw$smb)))),
+    as_tibble_row(c(factor = "HML", as.list(fstat(fw$hml)))),
+    as_tibble_row(c(factor = "RMW", as.list(fstat(fw$rmw)))),
+    as_tibble_row(c(factor = "CMA", as.list(fstat(fw$cma))))
+  ) %>%
+    mutate(
+      design = design,
+      across(c(mean, sd, t), as.numeric),
+      n = as.integer(n)
+    ) %>%
+    select(design, factor, mean, t, n)
+}
+
+can_rebuild_no_floor <- exists("form") && exists("panel") && exists("rf_monthly") &&
+  exists("assign_2x3") && exists("avg_port") && exists("mean3") &&
+  exists("usable_years") && exists("factor_window") && nrow(factor_window) >= 3
+
+if (!can_rebuild_no_floor) {
+  cat("The HK$1-floor robustness check needs the WRDS cache. The monthly series were not computed.\n")
+} else {
+  form_no_floor <- form %>%
+    mutate(
+      price_ok = !is.na(june_close),
+      sort_eligible_size = !is.na(june_close)
+    )
+
+  build_ports_year_no_floor <- function(yr) {
+    d0 <- form_no_floor %>% filter(formation_year == yr, sort_eligible_size)
+    d_bm <- d0 %>% filter(price_ok, !is_bank, !is.na(BM), BM > 0)
+    d_op <- d0 %>% filter(price_ok, !is_bank, !is.na(OP))
+    d_inv <- d0 %>% filter(price_ok, !is_bank, !is.na(Inv))
+
+    a_bm <- assign_2x3(d_bm, "BM", "BM") %>%
+      transmute(ticker, formation_year = yr, size_bm = size, bm_bucket = bucket, june_me)
+    a_op <- assign_2x3(d_op, "OP", "OP") %>%
+      transmute(ticker, formation_year = yr, size_op = size, op_bucket = bucket)
+    a_inv <- assign_2x3(d_inv, "Inv", "Inv") %>%
+      transmute(ticker, formation_year = yr, size_inv = size, inv_bucket = bucket)
+
+    d0 %>%
+      select(ticker, formation_year, june_me, is_bank) %>%
+      left_join(a_bm %>% select(-june_me), by = c("ticker", "formation_year")) %>%
+      left_join(a_op, by = c("ticker", "formation_year")) %>%
+      left_join(a_inv, by = c("ticker", "formation_year"))
+  }
+
+  formation_counts_no_floor <- form_no_floor %>%
+    summarise(
+      formation_year = first(formation_year),
+      n_BM = sum(price_ok & !is_bank & !is.na(BM) & BM > 0, na.rm = TRUE),
+      n_OP = sum(price_ok & !is_bank & !is.na(OP), na.rm = TRUE),
+      .by = formation_year
+    ) %>%
+    arrange(formation_year)
+
+  usable_years_no_floor <- formation_counts_no_floor %>%
+    filter(n_BM >= min_n, n_OP >= min_n) %>%
+    pull(formation_year)
+  usable_years_no_floor <- usable_years_no_floor[usable_years_no_floor >= intended_formation_year]
+
+  assignments_no_floor <- if (length(usable_years_no_floor) == 0) {
+    tibble(
+      ticker = character(), formation_year = integer(), june_me = double(),
+      is_bank = logical(), size_bm = character(), bm_bucket = character(),
+      size_op = character(), op_bucket = character(),
+      size_inv = character(), inv_bucket = character()
+    )
+  } else {
+    map_dfr(usable_years_no_floor, build_ports_year_no_floor)
+  }
+
+  hold_no_floor <- panel %>%
+    mutate(
+      year = year(date),
+      mon = month(date),
+      month_index = year * 12L + mon
+    ) %>%
+    mutate(
+      formation_year = if_else(mon >= 7, year, year - 1)
+    ) %>%
+    filter(formation_year %in% usable_years_no_floor) %>%
+    left_join(assignments_no_floor, by = c("ticker", "formation_year")) %>%
+    arrange(ticker, date) %>%
+    group_by(ticker) %>%
+    mutate(
+      me_lag = lag(me),
+      prior_month_index = lag(month_index)
+    ) %>%
+    ungroup() %>%
+    mutate(
+      w_me = case_when(
+        mon == 7L ~ june_me,
+        !is.na(prior_month_index) & month_index - prior_month_index == 1L ~ me_lag,
+        TRUE ~ NA_real_
+      )
+    ) %>%
+    filter(!is.na(ret), !is.na(w_me), w_me > 0)
+
+  if (nrow(hold_no_floor) == 0) {
+    cat("The HK$1-floor robustness check has no holding-period months in the WRDS cache.\n")
+  } else {
+    mkt_nf <- hold_no_floor %>%
+      group_by(month) %>%
+      summarise(
+        mkt = sum(ret * w_me, na.rm = TRUE) / sum(w_me, na.rm = TRUE),
+        n_mkt = n(),
+        .groups = "drop"
+      ) %>%
+      left_join(rf_monthly, by = "month") %>%
+      mutate(mkt_rf = mkt - rf)
+
+    ports_bm_nf <- list(
+      SL = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "L"),
+      SN = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "N"),
+      SH = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "H"),
+      BL = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "L"),
+      BN = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "N"),
+      BH = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "H")
+    )
+    ports_op_nf <- list(
+      SW = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "L"),
+      SN = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "N"),
+      SR = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "H"),
+      BW = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "L"),
+      BN = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "N"),
+      BR = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "H")
+    )
+    ports_inv_nf <- list(
+      SC = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "L"),
+      SN = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "N"),
+      SA = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "H"),
+      BC = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "L"),
+      BN = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "N"),
+      BA = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "H")
+    )
+
+    smb_bm_nf <- full_join(
+      mean3(ports_bm_nf$SL, ports_bm_nf$SN, ports_bm_nf$SH) %>% rename(small = ret),
+      mean3(ports_bm_nf$BL, ports_bm_nf$BN, ports_bm_nf$BH) %>% rename(big = ret),
+      by = "month"
+    ) %>% mutate(smb_bm = small - big)
+
+    smb_op_nf <- full_join(
+      mean3(ports_op_nf$SW, ports_op_nf$SN, ports_op_nf$SR) %>% rename(small = ret),
+      mean3(ports_op_nf$BW, ports_op_nf$BN, ports_op_nf$BR) %>% rename(big = ret),
+      by = "month"
+    ) %>% mutate(smb_op = small - big)
+
+    smb_inv_nf <- full_join(
+      mean3(ports_inv_nf$SC, ports_inv_nf$SN, ports_inv_nf$SA) %>% rename(small = ret),
+      mean3(ports_inv_nf$BC, ports_inv_nf$BN, ports_inv_nf$BA) %>% rename(big = ret),
+      by = "month"
+    ) %>% mutate(smb_inv = small - big)
+
+    hml_nf <- full_join(
+      full_join(ports_bm_nf$SH %>% rename(sh = ret),
+                ports_bm_nf$BH %>% rename(bh = ret), by = "month"),
+      full_join(ports_bm_nf$SL %>% rename(sl = ret),
+                ports_bm_nf$BL %>% rename(bl = ret), by = "month"),
+      by = "month"
+    ) %>%
+      mutate(
+        hml = if_else(rowSums(is.na(cbind(sh, bh, sl, bl))) > 0, NA_real_, (sh + bh) / 2 - (sl + bl) / 2)
+      )
+
+    rmw_nf <- full_join(
+      full_join(ports_op_nf$SR %>% rename(sr = ret), ports_op_nf$BR %>% rename(br = ret), by = "month"),
+      full_join(ports_op_nf$SW %>% rename(sw = ret), ports_op_nf$BW %>% rename(bw = ret), by = "month"),
+      by = "month"
+    ) %>%
+      mutate(rmw = if_else(rowSums(is.na(cbind(sr, br, sw, bw))) > 0, NA_real_, (sr + br) / 2 - (sw + bw) / 2))
+
+    cma_nf <- full_join(
+      full_join(ports_inv_nf$SC %>% rename(sc = ret), ports_inv_nf$BC %>% rename(bc = ret), by = "month"),
+      full_join(ports_inv_nf$SA %>% rename(sa = ret), ports_inv_nf$BA %>% rename(ba = ret), by = "month"),
+      by = "month"
+    ) %>%
+      mutate(cma = if_else(rowSums(is.na(cbind(sc, bc, sa, ba))) > 0, NA_real_, (sc + bc) / 2 - (sa + ba) / 2))
+
+    factors_no_floor <- mkt_nf %>%
+      select(month, mkt_rf, rf, n_mkt) %>%
+      left_join(smb_bm_nf %>% select(month, smb_bm), by = "month") %>%
+      left_join(smb_op_nf %>% select(month, smb_op), by = "month") %>%
+      left_join(smb_inv_nf %>% select(month, smb_inv), by = "month") %>%
+      left_join(hml_nf %>% select(month, hml), by = "month") %>%
+      left_join(rmw_nf %>% select(month, rmw), by = "month") %>%
+      left_join(cma_nf %>% select(month, cma), by = "month") %>%
+      mutate(
+        smb = (smb_bm + smb_op + smb_inv) / 3,
+        smb = if_else(is.na(smb_bm) | is.na(smb_op) | is.na(smb_inv), NA_real_, smb)
+      ) %>%
+      arrange(month)
+
+    factor_window_no_floor <- factors_no_floor %>%
+      filter(!is.na(mkt_rf), !is.na(smb), !is.na(hml), !is.na(rmw), !is.na(cma))
+
+    bind_rows(
+      factor_stat_rows(factor_window, "Current design"),
+      factor_stat_rows(factor_window_no_floor, "Without HK$1 floor")
+    ) %>%
+      mutate(
+        mean = percent(mean, accuracy = 0.01),
+        t = round(t, 2)
+      ) %>%
+      select(design, factor, mean, t, n) %>%
+      kable(
+        col.names = c("Design", "Factor", "Mean", "t-statistic", "Months"),
+        caption = "Factor means and t-statistics with and without the HK$1 June price screen."
+      )
+  }
+}
+```
+
+Without the HK$1 floor, the sample is still 353 months. Mkt–RF is 0.42% (t = 1.16), close to 0.43% (t = 1.18) in the current design, and SMB is −0.02% (t = −0.08), close to 0.02% (t = 0.09). HML rises from 0.49% (t = 1.98) to 0.69% (t = 3.44), and RMW rises from 0.59% (t = 3.24) to 0.65% (t = 3.63). CMA falls from 0.37% (t = 1.93) to 0.19% (t = 1.21). Dropping the floor leaves the market and size premia about the same, makes HML larger and above 2, and makes CMA smaller.
+
+### Stock Connect and the 2018 listing regime
+
+Stock Connect changed who can trade Hong Kong stocks, and the 2018 listing regime changed which companies could list. These checks ask whether the factor means differ before and after each change.
+
+The 2018 listing regime is the package of Main Board rule changes that took effect on 30 April 2018. HKEX introduced it so that high-growth companies in emerging and innovative sectors could list in Hong Kong, including companies that had been listing in the United States instead. Before that, the market was concentrated in traditional industries. At the end of 2017, financials and property and construction together were over 43.3% of market capitalization and 41.7% of cash market turnover. Information technology, which HKEX treats as the only representative new-economy industry before 2018, was about 14.6% of market capitalization and 21.6% of turnover. HKEX also notes that, from 2008 to 2017, 81 Chinese new-economy companies large enough for a Main Board listing chose the US instead, and 39 of those had weighted voting rights.
+
+The package added three chapters. Chapter 8A let innovative companies list with weighted voting rights, so founders could keep more votes than their shareholding. The weighted votes were capped at ten times an ordinary share. A new applicant needed market capitalization of at least HK$40 billion, or at least HK$10 billion plus revenue of at least HK$1 billion. Chapter 18A let pre-revenue biotech companies list even if they failed the usual profit, revenue, and cash-flow tests, because they were still developing products. The minimum expected market capitalization was HK$1.5 billion. Chapter 19C opened a concessionary secondary-listing route for Greater China and international companies already listed on a qualifying exchange, including Greater China companies that previously could not secondary list in Hong Kong. Alibaba's secondary listing in November 2019 raised about HK$101 billion.
+
+The mix of listed companies then changed over the following years, not on the rule date itself. By the second anniversary, new-economy companies listed since the regime took effect were 17% of Hong Kong market capitalization. By the end of 2025, new-economy industries, meaning consumer discretionary, healthcare, and information technology, were 48.2% of market capitalization and 59.4% of cash market turnover, while financials and property and construction together were 27.4% of market capitalization and 18.3% of turnover. Later additions, such as SPACs and specialist technology companies under Chapter 18C, came after 2018 and are not part of that 30 April 2018 package.
+
+The complete-factor months are split at the November 2014 Stock Connect launch, and separately at 30 April 2018. These are two splits of the same full sample, not a split into three periods. The stretch from December 2014 through April 2018 is not a separate window, and the window after November 2014 overlaps the window after April 2018.
+
+Stock Connect: July 1997 to November 2014, and December 2014 to November 2026. Listing regime: July 1997 to April 2018, and May 2018 to November 2026. The factors in each window are the full-sample factors. They are not rebuilt.
+
+```{r robustness-subperiods}
+if (!exists("factor_window") || nrow(factor_window) < 3) {
+  cat("The subsample robustness checks need the WRDS cache. The monthly series were not computed.\n")
+} else {
+  window_rows <- function(fw, start, end, check, window) {
+    sub <- fw %>% filter(month >= as.Date(start), month <= as.Date(end))
+    factor_stat_rows(sub, window) %>%
+      mutate(check = check) %>%
+      select(check, design, factor, mean, t, n)
+  }
+
+  bind_rows(
+    factor_stat_rows(factor_window, "July 1997 to November 2026") %>%
+      mutate(check = "Full sample") %>%
+      select(check, design, factor, mean, t, n),
+    window_rows(factor_window, "1997-07-01", "2014-11-01", "Stock Connect", "July 1997 to November 2014"),
+    window_rows(factor_window, "2014-12-01", "2026-11-01", "Stock Connect", "December 2014 to November 2026"),
+    window_rows(factor_window, "1997-07-01", "2018-04-01", "2018 listing regime", "July 1997 to April 2018"),
+    window_rows(factor_window, "2018-05-01", "2026-11-01", "2018 listing regime", "May 2018 to November 2026")
+  ) %>%
+    mutate(
+      mean = percent(mean, accuracy = 0.01),
+      t = round(t, 2)
+    ) %>%
+    kable(
+      col.names = c("Check", "Window", "Factor", "Mean", "t-statistic", "Months"),
+      caption = "Factor means and t-statistics beside the full sample, split at Stock Connect and at the 2018 listing regime."
+    )
+}
+```
+
+Before Stock Connect, July 1997 to November 2014, 209 months, HML is 0.28% (t = 0.88) and RMW is 0.53% (t = 2.05). After Stock Connect, December 2014 to November 2026, 144 months, HML is 0.79% (t = 2.05) and RMW is 0.66% (t = 2.86). Before the listing regime, July 1997 to April 2018, 250 months, HML is 0.23% (t = 0.81) and RMW is 0.55% (t = 2.42). After the listing regime, May 2018 to November 2026, 103 months, HML is 1.13% (t = 2.28) and RMW is 0.68% (t = 2.34). In both splits, HML is below 2 before the change and above 2 after it, while RMW is above 2 on both sides. SMB stays below 2 in absolute value in every window. These windows compare means. They do not show that either change caused the difference, and the later listing-regime window also overlaps the period after Stock Connect.
+
 # Limitations
 
 This WRDS version uses Compustat Global for prices and annual accounts. The main limitations:
