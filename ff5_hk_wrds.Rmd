@@ -197,9 +197,9 @@ cache_ok <- function(path, min_size = 100) {
 
 Fama and French (2015) extend the three-factor model with profitability (RMW) and investment (CMA) factors and show that, in U.S. data, the five-factor model absorbs much of the pattern in average returns related to size, book-to-market, operating profitability, and investment. This note constructs the analogous **2×3 value-weighted** factors for **Hong Kong HKD ordinary shares** using WRDS Compustat Global for prices, annual accounts, and the security master, including Hong Kong ordinary shares that later became inactive, and HKMA 1-month HIBOR as the risk-free rate.
 
-The construction is the locked June 2×3 design, including the size breakpoint equal to the median June market equity of the large-stock group. The universe is the Compustat Global security master, including active and inactive securities. Licensed WRDS extracts are cached locally under `data/` and are not part of the public repository.
+The construction is the locked June 2×3 design. Big is the top 90% of June market capitalization, Small is the bottom 10%, and the 30th and 70th percentiles are taken from those big stocks. Book-to-market is book equity for the fiscal year ending in calendar year $t-1$, divided by December $t-1$ market equity. The book-to-market, profitability, and investment sorts require market equity for December of $t-1$ and for June of $t$. Operating profitability is Fama and French’s measure, with a missing cost item treated as zero when revenue and at least one of cost of goods sold, SG&A, or interest expense are present, and with no operating-income fallback. Investment uses assets from the immediately preceding fiscal year only. A missing reporting currency is not treated as Hong Kong dollars. The universe is the Compustat Global security master, including active and inactive securities. Licensed WRDS extracts are cached locally under `data/` and are not part of the public repository.
 
-In the complete five-factor sample of 353 months, from July 1997 to November 2026, the return sample starts in July 1997 because the June 1997 formation meets the floor of 30 stocks with size and B/M, and with OP. RMW is the only factor mean with a t-statistic above 3 (0.59% per month, t = 3.24). HML is 0.49% (t = 1.98) and CMA is 0.37% (t = 1.93), both just under 2. SMB is about zero (0.02%, t = 0.09). Small high book-to-market has the highest average excess return in the 2×3 size–B/M portfolios, 0.78%, and the largest five-factor alpha t-statistic, 1.99. A joint GRS test on the six 2×3 size–B/M portfolios is not identified by construction, because those portfolios also define HML. The size breakpoint remains the median June market equity of the large-stock group.
+In the complete five-factor sample, from July 1997 to November 2026, the return sample starts in July 1997 because the June 1997 formation meets the floor of 60 stocks with size and B/M, and with OP. RMW is 0.54% (t = 3.01), the only factor mean with a t-statistic above 3. HML is 0.50% (t = 2.03) and CMA is 0.50% (t = 2.78), both with t-statistics above 2. SMB is about zero (−0.08%, t = −0.30). Small high book-to-market has the highest average excess return in the 2×3 size–B/M portfolios, 0.79%. Big low book-to-market has the largest five-factor alpha t-statistic, 2.11. A joint GRS test on the six 2×3 size–B/M portfolios is not identified by construction, because those portfolios also define HML. Big is the top 90% of June market capitalization, Small is the bottom 10%, and the 30th and 70th percentiles are taken from those big stocks.
 
 **Short forms.**
 
@@ -226,11 +226,11 @@ Hong Kong exchange code 170 does not by itself separate the Main Board from GEM.
 
 **Primary ordinary share.** Weighted-voting-rights names ending `-W` and Chapter 18A biotech names ending `-B` are ordinary shares and are not dropped for those suffixes. For true dual-class ordinary lines of the same issuer (SWIRE PACIFIC A and B), both lines are kept until the June formation, and then only the class with larger June market equity is kept in that formation year. Where Compustat marks a primary issue (`primiss` equal to `P`), other ordinary issues of the same `gvkey` are dropped unless they are in that Swire dual-class pair. If the primary-issue flag is absent, multiple ordinary issues of the same `gvkey` are retained and counted.
 
-**Delisted and inactive names.** Securities that are inactive in Compustat Global are included when they meet the Hong Kong ordinary-share screen above. Compustat Global does not supply a CRSP-style delisting return in this construction. An inactive security contributes only the consecutive monthly returns that can be computed from its available prices. No delisting return is invented.
+**Delisted and inactive names.** Securities that are inactive in Compustat Global are included when they meet the Hong Kong ordinary-share screen above. Compustat Global does not supply a CRSP-style delisting return in this construction. CRSP has no delisting returns for Hong Kong listings. The CRSP US stock files cover NYSE, NYSE MKT, NASDAQ, Arca, and BATS, including foreign companies and ADRs listed on those US exchanges, but not Hong Kong Exchange listings. An inactive security contributes only the consecutive monthly returns that can be computed from its available prices, and this note does not add a delisting return. A CRSP delisting return cannot be pulled for these Hong Kong listings. No delisting return is invented, including the US −30% or −55% replacement used when a CRSP delisting return is missing. A US delisting return for a dual-listed ADR would be the return on the US listing, not the Hong Kong share.
 
 ## Prices and market equity (WRDS Compustat Global)
 
-Compustat Global Security Daily (`comp.g_secd`) supplies daily prices, shares outstanding, and trading volume for the Compustat Hong Kong ordinary-share securities above, including inactive securities. Daily prices are pulled from June 1997, so the June 1997 formation market equity and the July 1997 return both have a June price. The pull runs through the knit date. Only price records in HKD (`curcdd`) are retained.
+Compustat Global Security Daily (`comp.g_secd`) supplies daily prices, shares outstanding, and trading volume for the Compustat Hong Kong ordinary-share securities above, including inactive securities. Daily prices are pulled from December 1996, so the June 1997 formation can use December 1996 market equity, and the June 1997 formation and the July 1997 return still have a June price. The pull runs through the knit date. Only price records in HKD (`curcdd`) are retained.
 
 Monthly returns use the Compustat split-adjusted price and total-return factor, `(PRCCD / AJEXDI) × TRFD`. Market equity for a month is that month’s raw closing price `PRCCD` multiplied by that month’s common shares outstanding `CSHOC`. The monthly share count is the last non-missing `CSHOC` within that calendar month. It is not one latest share count applied across history, and a missing month-end share count is not filled from a later month.
 
@@ -371,13 +371,15 @@ profiles <- security_map %>%
     is_bank = !is.na(sic_num) & sic_num >= 6000 & sic_num <= 6199
   )
 
-# Pull daily prices from June 1997. June 1997 is the formation month for the
+# Pull daily prices from December 1996 so the June 1997 formation can have
+# December 1996 market equity. June 1997 is still the formation month for the
 # intended July 1997 start of the WRDS return sample.
-price_start <- as.Date("1997-06-01")
+price_start <- as.Date("1996-12-01")
 # Evaluate the knit date in R. An unquoted Sys.Date() in a remote dbplyr filter
 # is sent to PostgreSQL as sys.Date(), which fails with schema "sys" does not exist.
 price_end <- Sys.Date()
-wrds_daily <- cached(file.path(WRDS_DATA, "wrds_g_secd_daily_hk_full.rds"), {
+daily_cache <- file.path(WRDS_DATA, "wrds_g_secd_daily_hk_full.rds")
+pull_wrds_daily <- function() {
   price_fields <- wrds_fields(
     "g_secd",
     required = c("gvkey", "iid", "datadate", "prccd", "ajexdi", "trfd", "cshoc", "cshtrd", "curcdd")
@@ -391,7 +393,20 @@ wrds_daily <- cached(file.path(WRDS_DATA, "wrds_g_secd_daily_hk_full.rds"), {
     ) %>%
     select(all_of(price_fields)) %>%
     collect()
-})
+}
+# Reuse the daily cache only if it already covers December 1996. An older cache
+# that starts in June 1997 is refreshed instead of being reused.
+if (file.exists(daily_cache) && !force_refresh) {
+  wrds_daily <- readRDS(daily_cache)
+  daily_min <- suppressWarnings(min(as.Date(wrds_daily$datadate), na.rm = TRUE))
+  if (is.na(daily_min) || daily_min > as.Date("1996-12-31")) {
+    ensure_wrds()
+    wrds_daily <- pull_wrds_daily()
+    saveRDS(wrds_daily, daily_cache)
+  }
+} else {
+  wrds_daily <- cached(daily_cache, pull_wrds_daily())
+}
 
 wrds_daily <- wrds_daily %>%
   filter(as.Date(datadate) >= price_start) %>%
@@ -475,9 +490,9 @@ Book equity follows the Compustat implementation of the Fama and French construc
 - Deferred taxes and investment tax credit are `TXDITC`. If `TXDITC` is missing, they are `TXDB + ITCB`, treating a missing component of that sum as 0.
 - Book equity = shareholders’ equity + deferred taxes and investment tax credit − preferred stock.
 
-Missing shareholders’ equity is not imputed. Missing preferred stock and missing deferred taxes are treated as zero, which is the usual Compustat fallback for those two components. Revenue prefers `SALE` and falls back to `REVT`. Operating profitability uses revenue, COGS (`COGS`), SG&A (`XSGA`), and interest expense (`XINT`), with operating income after depreciation (`OIADP`, else `OIBDP`) as the fallback numerator.
+Missing shareholders’ equity is not imputed. Missing preferred stock and missing deferred taxes are treated as zero, which is the usual Compustat fallback for those two components. Revenue prefers `SALE` and falls back to `REVT`. Operating profitability is Fama and French's measure: revenue minus COGS (`COGS`), minus SG&A (`XSGA`), minus the absolute value of interest expense (`XINT`), divided by book equity. It is used when book equity is positive, revenue is non-missing, and at least one of COGS, SG&A, or interest expense is non-missing. A missing one of those three cost items is treated as zero. If revenue is missing, or all three cost items are missing, operating profitability is missing and the stock stays out of the profitability sort.
 
-Compustat Global annual fundamentals are conventionally reported in millions of the reporting currency (`curcd`). Daily `CSHOC` is a share count, so market equity `PRCCD × CSHOC` is in currency units rather than millions. Book-to-market is used only to rank stocks within a June formation year. A common millions scale does not change those ranks, and it does not change operating profitability or investment, which are ratios of accounting items in the same units. Currency still has to match: book equity is converted to HKD before it is divided by June market equity. No millions-to-units rescaling is applied.
+Compustat Global annual fundamentals are conventionally reported in millions of the reporting currency (`curcd`). Daily `CSHOC` is a share count, so market equity `PRCCD × CSHOC` is in currency units rather than millions. Book-to-market is used only to rank stocks within a June formation year. A common millions scale does not change those ranks, and it does not change operating profitability or investment, which are ratios of accounting items in the same units. Currency still has to match: book equity is converted to HKD before it is divided by December market equity. No millions-to-units rescaling is applied.
 
 The fiscal-period date is not a historical filing-publication date. The June rule that uses accounts for fiscal years ending in calendar year $t-1$ does not by itself establish point-in-time availability.
 
@@ -658,7 +673,9 @@ cnyhkd <- parse_fx(fetch_fx_if_needed("CNYHKD=X", "CNYHKD_long"), "CNY")
 fx_daily <- bind_rows(usdhkd, cnyhkd)
 
 fx_to_hkd <- function(value, currency, on_date) {
-  currency <- toupper(currency %||% "HKD")
+  if (is.null(currency) || length(currency) == 0 || is.na(currency)) return(NA_real_)
+  currency <- toupper(currency)
+  if (trimws(currency) == "") return(NA_real_)
   if (is.na(value)) return(NA_real_)
   if (currency %in% c("HKD", "HK$")) return(value)
   pair <- if (currency == "USD") "USD" else if (currency %in% c("CNY", "RMB")) "CNY" else NA_character_
@@ -669,7 +686,7 @@ fx_to_hkd <- function(value, currency, on_date) {
 }
 ```
 
-Compustat Global annual book equity can be reported in currencies other than HKD. Ratios OP and Inv cancel currency within a firm-year; **B/M requires BE and ME in the same currency**. We convert BE to HKD using the USD and CNY exchange rates (`USDHKD=X`, `CNYHKD=X`) as of the fiscal year-end date. CNY and RMB are treated as the same pair. Other currencies are left missing for B/M.
+Compustat Global annual book equity can be reported in currencies other than HKD. Ratios OP and Inv cancel currency within a firm-year; **B/M requires BE and ME in the same currency**. We convert BE to HKD using the USD and CNY exchange rates (`USDHKD=X`, `CNYHKD=X`) as of the fiscal year-end date. CNY and RMB are treated as the same pair. Other currencies are left missing for B/M. If the reporting currency is missing, book equity in HKD and book-to-market are left missing; the missing currency is not treated as HKD.
 
 # Methodology
 
@@ -678,19 +695,19 @@ Compustat Global annual book equity can be reported in currencies other than HKD
 Following Fama and French (2015) timing with HK adaptations:
 
 1. Valid June month-end price and positive June volume. A June price is needed to measure June market equity, and positive June volume means the stock traded in the formation month, so a price with no trading does not enter the sorts.
-2. June raw close ≥ HK\$1 for eligibility in the 2×3 *characteristic* sorts (the floor does not by itself drop a stock from the market return if it has ME and a return). Very low-priced stocks can have noisy prices and unreliable returns, so this floor keeps them from affecting the size, book-to-market, profitability, and investment portfolios. It is a Hong Kong adaptation, not a Fama and French (2015) filter.
+2. No HK\$1 floor is applied. A stock with a valid June price and positive June volume stays eligible for the 2×3 characteristic sorts even if its June raw close is below HK\$1. This matches Fama and French (2015), which does not use that floor.
 3. Positive book equity for B/M. Book-to-market is not a comparable value measure when book equity is zero or negative, so those stocks are left out of the book-to-market sort.
 4. **Banks** (Compustat SIC 6000–6199, the bank classification used here) stay in the value-weighted market return but are **excluded** from B/M, OP, and Inv sorts and those breakpoint samples. Chapter 18A `-B` and WVR `-W` are not treated as banks. Insurers remain in the sorts unless their SIC is 6000–6199. Banks are excluded from the book-to-market, profitability, and investment sorts because their accounts are not comparable to those of non-bank firms. Their balance sheets are dominated by deposits and loans, their operating profit is mostly interest income, and their asset growth reflects lending and deposits. They stay in the value-weighted market because they are part of the Hong Kong equity market.
 5. A stock-month enters a value-weighted portfolio only if that month’s return and the applicable weight are non-missing. A monthly return is computed only when the previous observed month is the immediately preceding calendar month. Outside July, the value weight is prior month-end ME only when that prior observed row is the prior calendar month. July uses June formation ME. June ME is not carried across a missing month. This consecutive-month rule is a cleaning guard, not a new statistical test. Returns are never imputed.
 
 ## Breakpoints and 2×3 portfolios
 
-Rebalance at end of June. Let the **large-stock group** be stocks with June ME at or above the median June ME of sort-eligible stocks (after the June price/trading screen; for B/M, OP, Inv breakpoints also drop banks and stocks missing that characteristic). Tiny names do not set cutoffs.
+Rebalance at end of June. Within each sort's eligible formation sample, rank stocks by June market equity from largest to smallest. Big stocks are the largest stocks whose cumulative June market equity reaches 90% of that sample's total June market equity, including the stock that crosses 90%. Small stocks are the remaining smallest stocks. Big is the top 90% of June market capitalization, and Small is the bottom 10%. The 90% is a share of total June market equity, not a share of the number of stocks. Stocks with the same June market equity stay on the same side of the size split. The eligible sample is after the June price/trading screen; for B/M, OP, and Inv, banks and stocks missing that characteristic are also dropped.
 
-- **Size:** median June ME of the large-stock group → Small / Big.
-- **B/M, OP, Inv:** 30th and 70th percentiles in the large-stock group → Low/Neutral/High (B/M), Weak/Neutral/Robust (OP), Conservative/Neutral/Aggressive (Inv; low investment = Conservative).
+- **Size:** Big is the top 90% of June market capitalization, and Small is the bottom 10%.
+- **B/M, OP, Inv:** 30th and 70th percentiles from those big stocks → Low/Neutral/High (B/M), Weak/Neutral/Robust (OP), Conservative/Neutral/Aggressive (Inv; low investment = Conservative).
 
-Stocks at or below the 30th percentile, between the 30th and 70th percentiles, and at or above the 70th percentile form the three groups, and those cutoffs are taken from the large-stock group, as in Fama and French (2015).
+Stocks at or below the 30th percentile, between the 30th and 70th percentiles, and at or above the 70th percentile form the three groups, and those cutoffs are taken from the big stocks, as in Fama and French (2015). Every stock in the eligible sample, including small stocks, is assigned to a portfolio.
 
 The characteristics used in the June sorts are defined as follows. Size is June market equity:
 
@@ -700,11 +717,13 @@ $$
 
 PRCCD is the raw closing price, and CSHOC is common shares outstanding.
 
-Book-to-market at the June $t$ formation is book equity for the fiscal year ending in calendar year $t-1$, divided by June $t$ market equity:
+Book-to-market at the June $t$ formation is book equity for the fiscal year ending in calendar year $t-1$, divided by December $t-1$ market equity:
 
 $$
-\mathrm{B/M}_t = \frac{\mathrm{BE}_{t-1}}{\mathrm{ME}_{\text{June } t}}.
+\mathrm{B/M}_t = \frac{\mathrm{BE}_{t-1}}{\mathrm{ME}_{\text{December } t-1}}.
 $$
+
+December market equity is that December's raw close times that December's common shares outstanding, the same construction as monthly market equity. A stock enters the B/M, OP, and Inv sorts, and therefore the SMB, HML, RMW, and CMA sorts, only if it has market equity for December of $t-1$ and for June of $t$. Size stays June market equity.
 
 Operating profitability uses accounts for the fiscal year ending in calendar year $t-1$:
 
@@ -714,7 +733,15 @@ $$
 
 COGS is cost of goods sold, and SG&A is selling, general, and administrative expense.
 
-If that numerator cannot be formed, operating profitability is operating income divided by book equity. The book-equity fallbacks are those in Section 2.3.
+Operating profitability is used when book equity is positive, revenue is non-missing, and at least one of COGS, SG&A, or interest expense is non-missing. A missing one of those three cost items is treated as zero. If revenue is missing, or all three cost items are missing, operating profitability is missing and the stock stays out of the profitability sort. The book-equity construction is the one in Section 2.3.
+
+Fama and French's valuation equation writes market equity relative to book equity in terms of expected equity earnings and the change in book equity:
+
+$$
+\frac{M_t}{B_t} = \frac{1}{B_t}\sum_{\tau=1}^{\infty}\frac{E(Y_{t+\tau}-dB_{t+\tau})}{(1+r)^\tau}.
+$$
+
+$Y$ is total equity earnings, so the profitability term is equity earnings scaled by book equity. Fama and French operating profitability uses that book-equity denominator and subtracts interest, so it is measured for equity holders. The denominator is book equity alone, which is the 2015 definition, not book equity plus minority interest. Novy-Marx divides gross profit by total assets, which is an asset-level measure and is not the earnings-to-book-equity term in that equation. The former operating-income fallback also divided by book equity, but its numerator was operating income after depreciation, not Fama and French operating profitability, and that fallback has been removed.
 
 Investment at the June $t$ formation is the growth in total assets from the fiscal year ending in calendar year $t-2$ to the fiscal year ending in calendar year $t-1$:
 
@@ -722,7 +749,7 @@ $$
 \mathrm{Inv}_t = \frac{\mathrm{AT}_{t-1}-\mathrm{AT}_{t-2}}{\mathrm{AT}_{t-2}}.
 $$
 
-AT is total assets.
+AT is total assets. The previous assets figure is used only when that annual row is the immediately preceding fiscal year. If a fiscal year is missing, an earlier available row is not used, so the growth cannot span more than one year. If the immediately preceding fiscal-year row exists but its assets are missing, investment is missing.
 
 Independent 2×3 intersections, value-weighted with prior month-end ME (June ME for the first month after formation), held July–June.
 
@@ -762,7 +789,7 @@ chars <- fund_wide %>%
     sga = annualSellingGeneralAndAdministration,
     intexp = annualInterestExpense,
     opinc = annualOperatingIncome,
-    be_ccy = coalesce(ccy_annualStockholdersEquity, ccy_annualTotalAssets, "HKD")
+    be_ccy = coalesce(ccy_annualStockholdersEquity, ccy_annualTotalAssets)
   )
 if (nrow(chars) == 0) {
   chars$BE <- numeric()
@@ -772,23 +799,24 @@ if (nrow(chars) == 0) {
 
 chars <- chars %>%
   mutate(
-    primary_op_num = rev - cogs - sga - abs(intexp),
-    can_primary_op = !is.na(rev) & !is.na(cogs) & !is.na(sga) & !is.na(intexp) &
-      !is.na(BE_raw) & BE_raw > 0,
-    OP_primary = if_else(can_primary_op, primary_op_num / BE_raw, NA_real_),
-    OP_fallback = if_else(!is.na(opinc) & !is.na(BE_raw) & BE_raw > 0, opinc / BE_raw, NA_real_),
-    OP = coalesce(OP_primary, OP_fallback),
-    op_method = case_when(
-      !is.na(OP_primary) ~ "primary",
-      !is.na(OP_fallback) ~ "fallback",
-      TRUE ~ NA_character_
+    can_op = !is.na(rev) & !is.na(BE_raw) & BE_raw > 0 &
+      (!is.na(cogs) | !is.na(sga) | !is.na(intexp)),
+    OP = if_else(
+      can_op,
+      (rev - coalesce(cogs, 0) - coalesce(sga, 0) - abs(coalesce(intexp, 0))) / BE_raw,
+      NA_real_
     ),
+    op_method = if_else(!is.na(OP), "primary", NA_character_),
     BM = if_else(!is.na(BE) & BE > 0, BE, NA_real_)  # ME joined at formation
   ) %>%
   arrange(ticker, fiscal_year) %>%
   group_by(ticker) %>%
   mutate(
-    AT_lag = lag(AT),
+    AT_lag = if_else(
+      !is.na(fiscal_year) & !is.na(lag(fiscal_year)) & fiscal_year - lag(fiscal_year) == 1,
+      as.numeric(lag(AT)),
+      NA_real_
+    ),
     Inv = if_else(!is.na(AT) & !is.na(AT_lag) & AT_lag > 0, (AT - AT_lag) / AT_lag, NA_real_)
   ) %>%
   ungroup()
@@ -820,6 +848,15 @@ june_me <- june_me %>%
   filter(!drop_dual) %>%
   select(-drop_dual)
 
+# December t-1 market equity: December raw close times December common shares.
+# Same construction as monthly market equity. No share-change adjustment between
+# the fiscal year-end and December.
+dec_me <- panel %>%
+  filter(month(date) == 12, !is.na(me), me > 0) %>%
+  mutate(formation_year = year(date) + 1L) %>%
+  select(ticker, formation_year, dec_me = me) %>%
+  distinct(ticker, formation_year, .keep_all = TRUE)
+
 # Join characteristics: FY ending in calendar year formation_year - 1
 form <- june_me %>%
   mutate(fy = formation_year - 1) %>%
@@ -827,10 +864,17 @@ form <- june_me %>%
     chars %>% select(ticker, fiscal_year, BE, BM_be = BE, OP, op_method, Inv, AT, BE_raw),
     by = c("ticker" = "ticker", "fy" = "fiscal_year")
   ) %>%
+  left_join(dec_me, by = c("ticker", "formation_year")) %>%
   mutate(
-    BM = if_else(!is.na(BM_be) & BM_be > 0 & june_me > 0, BM_be / june_me, NA_real_),
-    price_ok = !is.na(june_close) & june_close >= 1,
-    sort_eligible_size = price_ok  # after price/trading screen (already filtered volume>0)
+    BM = if_else(
+      !is.na(BM_be) & BM_be > 0 & !is.na(dec_me) & dec_me > 0 & june_me > 0,
+      BM_be / dec_me,
+      NA_real_
+    ),
+    price_ok = !is.na(june_close),
+    sort_eligible_size = price_ok,  # after price/trading screen (already filtered volume>0)
+    # SMB, HML, RMW, and CMA sorts require December t-1 ME and June t ME.
+    has_dec_and_june_me = !is.na(dec_me) & dec_me > 0 & !is.na(june_me) & june_me > 0
   )
 
 formation_counts <- form %>%
@@ -838,17 +882,17 @@ formation_counts <- form %>%
     formation_year = first(formation_year),
     n_june = n(),
     n_price_ge1 = sum(price_ok, na.rm = TRUE),
-    n_BM = sum(price_ok & !is_bank & !is.na(BM) & BM > 0, na.rm = TRUE),
-    n_OP = sum(price_ok & !is_bank & !is.na(OP), na.rm = TRUE),
-    n_Inv = sum(price_ok & !is_bank & !is.na(Inv), na.rm = TRUE),
+    n_BM = sum(price_ok & has_dec_and_june_me & !is_bank & !is.na(BM) & BM > 0, na.rm = TRUE),
+    n_OP = sum(price_ok & has_dec_and_june_me & !is_bank & !is.na(OP), na.rm = TRUE),
+    n_Inv = sum(price_ok & has_dec_and_june_me & !is_bank & !is.na(Inv), na.rm = TRUE),
     .by = formation_year
   ) %>%
   arrange(formation_year)
 
-# Require a usable formation year: at least 30 stocks with size+BM and with OP.
+# Require a usable formation year: at least 60 stocks with size+BM and with OP.
 # Intended WRDS return-sample start: July 1997, so the first formation is June 1997.
 # Do not force July 1997 if that June formation is below the floor.
-min_n <- 30
+min_n <- 60
 intended_formation_year <- 1997L
 usable_years <- formation_counts %>%
   filter(n_BM >= min_n, n_OP >= min_n) %>%
@@ -868,16 +912,34 @@ if (length(usable_years) == 0) {
 assign_2x3 <- function(df, var, var_name) {
   # df: formation rows for one year, already filtered to sort-eligible for this var
   if (nrow(df) < 10) return(df %>% mutate(size = NA_character_, bucket = NA_character_))
-  med_me <- median(df$june_me, na.rm = TRUE)
-  large <- df %>% filter(june_me >= med_me)
-  if (nrow(large) < 5) return(df %>% mutate(size = NA_character_, bucket = NA_character_))
-  # size breakpoint = median of large-stock group (plan)
-  size_bp <- median(large$june_me, na.rm = TRUE)
-  v <- large[[var]]
+  total_me <- sum(df$june_me, na.rm = TRUE)
+  if (!is.finite(total_me) || total_me <= 0) {
+    return(df %>% mutate(size = NA_character_, bucket = NA_character_))
+  }
+  # Rank largest to smallest. Big stocks are the largest whose cumulative June ME
+  # reaches 90% of this sample's total June ME, including the stock that crosses 90%.
+  ranked <- df %>%
+    arrange(desc(june_me)) %>%
+    mutate(cum_me = cumsum(if_else(is.na(june_me), 0, june_me)))
+  cross_idx <- which(ranked$cum_me >= 0.9 * total_me)[1]
+  if (is.na(cross_idx)) {
+    return(df %>% mutate(size = NA_character_, bucket = NA_character_))
+  }
+  size_bp <- ranked$june_me[cross_idx]
+  # Keep stocks with the same June ME on the same side of the size split.
+  big <- df %>% filter(!is.na(june_me), june_me >= size_bp)
+  if (nrow(big) == 0) {
+    return(df %>% mutate(size = NA_character_, bucket = NA_character_))
+  }
+  v <- big[[var]]
   q <- quantile(v, probs = c(0.3, 0.7), na.rm = TRUE, names = FALSE)
   df %>%
     mutate(
-      size = if_else(june_me <= size_bp, "S", "B"),
+      size = case_when(
+        is.na(june_me) ~ NA_character_,
+        june_me >= size_bp ~ "B",
+        TRUE ~ "S"
+      ),
       bucket = case_when(
         .data[[var]] <= q[1] ~ "L",  # Low / Weak / Conservative
         .data[[var]] >= q[2] ~ "H",  # High / Robust / Aggressive
@@ -894,9 +956,9 @@ assign_2x3 <- function(df, var, var_name) {
 build_ports_year <- function(yr) {
   d0 <- form %>% filter(formation_year == yr, sort_eligible_size)
   # Size+BM sort sample
-  d_bm <- d0 %>% filter(price_ok, !is_bank, !is.na(BM), BM > 0)
-  d_op <- d0 %>% filter(price_ok, !is_bank, !is.na(OP))
-  d_inv <- d0 %>% filter(price_ok, !is_bank, !is.na(Inv))
+  d_bm <- d0 %>% filter(price_ok, has_dec_and_june_me, !is_bank, !is.na(BM), BM > 0)
+  d_op <- d0 %>% filter(price_ok, has_dec_and_june_me, !is_bank, !is.na(OP))
+  d_inv <- d0 %>% filter(price_ok, has_dec_and_june_me, !is_bank, !is.na(Inv))
 
   a_bm <- assign_2x3(d_bm, "BM", "BM") %>%
     transmute(ticker, formation_year = yr, size_bm = size, bm_bucket = bucket, june_me)
@@ -1103,7 +1165,7 @@ factor_window <- factors %>%
   filter(!is.na(mkt_rf), !is.na(smb), !is.na(hml), !is.na(rmw), !is.na(cma))
 
 start_note <- if (length(usable_years) == 0) {
-  "Intended return-sample start is July 1997 (June 1997 formation). No June formation from 1997 onward meets the floor of 30 stocks with size and B/M, and with OP."
+  "Intended return-sample start is July 1997 (June 1997 formation). No June formation from 1997 onward meets the floor of 60 stocks with size and B/M, and with OP."
 } else if (sample_formation_start == intended_formation_year) {
   "Intended return-sample start is July 1997 (June 1997 formation). The June 1997 formation meets the floor, so usable formation years start in 1997."
 } else {
@@ -1169,20 +1231,25 @@ if (nrow(formation_counts) == 0) {
   formation_counts %>%
     filter(!(n_BM == 0 & n_OP == 0 & n_Inv == 0)) %>%
     kable(
-      col.names = c("Formation year", "June stocks", "June price at least HK$1", "B/M stocks", "OP stocks", "Investment stocks"),
+      col.names = c("Formation year", "June stocks", "June price available", "B/M stocks", "OP stocks", "Investment stocks"),
       caption = "June formation counts by year (price screen; B/M, OP, Inv exclude banks and missing characteristics)."
     )
 }
 ```
 
-The June 1997 formation meets the floor of at least `r min_n` stocks with size and B/M, and with OP, so the return sample starts in July 1997. The complete-factor sample is 353 months, from July 1997 to November 2026. `r {omitted_formation_years <- formation_counts %>% filter(n_BM == 0, n_OP == 0, n_Inv == 0) %>% pull(formation_year); if (!length(omitted_formation_years)) "No formation year is omitted from the displayed table for having no usable B/M, profitability, and investment observations." else paste0("Formation years ", paste(omitted_formation_years, collapse = ", "), " are omitted from the displayed table because the WRDS Compustat Global accounts yield no usable B/M, profitability, or investment observations in those years. This display filter does not change the formation counts used to construct the factors.")}` The formation table reports the year-by-year coverage.
+`r if (length(usable_years) == 0) {
+  sprintf("No June formation from 1997 onward meets the floor of at least %d stocks with size and B/M, and with OP.", min_n)
+} else if (sample_formation_start == intended_formation_year) {
+  sprintf("The June 1997 formation meets the floor of at least %d stocks with size and B/M, and with OP, so the return sample starts in July 1997.", min_n)
+} else {
+  sprintf("The June 1997 formation does not meet the floor of at least %d stocks with size and B/M, and with OP, so usable formation years start in %d.", min_n, sample_formation_start)
+}` The complete-factor sample is 353 months, from July 1997 to November 2026. `r {omitted_formation_years <- formation_counts %>% filter(n_BM == 0, n_OP == 0, n_Inv == 0) %>% pull(formation_year); if (!length(omitted_formation_years)) "No formation year is omitted from the displayed table for having no usable B/M, profitability, and investment observations." else paste0("Formation years ", paste(omitted_formation_years, collapse = ", "), " are omitted from the displayed table because the WRDS Compustat Global accounts yield no usable B/M, profitability, or investment observations in those years. This display filter does not change the formation counts used to construct the factors.")}` The formation table reports the year-by-year coverage.
 
 ```{r op-method-counts}
 if (nrow(op_counts)) {
   op_counts %>%
     mutate(op_method = case_when(
-      op_method == "primary" ~ "Primary formula",
-      op_method == "fallback" ~ "Operating-income fallback",
+      op_method == "primary" ~ "Fama-French operating profitability",
       TRUE ~ op_method
     )) %>%
     kable(col.names = c("Method", "Firm-fiscal years"), caption = "OP construction method (firm-fiscal years with non-missing OP).")
@@ -1228,9 +1295,110 @@ if (nrow(factor_window) >= 3) {
 }
 ```
 
-```{r factor-plot}
+```{r robustness-momentum-series, include=FALSE}
+# Build the monthly WML series before the cumulative chart.
+# The chart, the momentum section, and the other robustness tables reuse this series.
+momentum_series_status <- "no_cache"
+mom_factors <- NULL
+can_rebuild_momentum <- exists("panel") && exists("assign_2x3") &&
+  exists("fstat") && exists("factor_window") &&
+  nrow(panel) > 0 && nrow(factor_window) >= 3 &&
+  exists("daily_cache") && file.exists(daily_cache)
+
+if (!can_rebuild_momentum) {
+  momentum_series_status <- "no_cache"
+} else {
+  mom_panel <- panel %>%
+    ungroup() %>%
+    transmute(
+      ticker,
+      month = as.Date(month),
+      mom_index = as.integer(year(month) * 12L + month(month)),
+      me,
+      ret
+    )
+
+  mom_key <- function(ticker, idx) paste0(idx, "|", ticker)
+  mom_keys <- mom_key(mom_panel$ticker, mom_panel$mom_index)
+
+  # Each panel row is a formation month, t-1, for the return in the following month t.
+  mom_form <- mom_panel %>%
+    filter(!is.na(me), is.finite(me), me > 0) %>%
+    mutate(hold_month = month %m+% months(1)) %>%
+    filter(hold_month %in% factor_window$month)
+
+  mom_growth <- rep(1, nrow(mom_form))
+  mom_complete <- rep(TRUE, nrow(mom_form))
+  if (nrow(mom_form) > 0) {
+    for (k in 2:12) {
+      # Return in month t-k. Formation month is t-1, so its index is (t-1) + 1 - k.
+      lag_pos <- match(
+        mom_key(mom_form$ticker, mom_form$mom_index + 1L - k),
+        mom_keys
+      )
+      lag_ret <- mom_panel$ret[lag_pos]
+      lag_ok <- !is.na(lag_ret) & is.finite(lag_ret)
+      mom_complete <- mom_complete & lag_ok
+      mom_growth <- mom_growth * (1 + if_else(lag_ok, as.numeric(lag_ret), 0))
+    }
+  }
+
+  mom_form <- mom_form %>%
+    mutate(
+      momentum = if_else(mom_complete & is.finite(mom_growth), mom_growth - 1, NA_real_),
+      june_me = me
+    ) %>%
+    filter(!is.na(momentum))
+
+  if (nrow(mom_form) == 0) {
+    momentum_series_status <- "no_lags"
+  } else {
+    mom_assigned <- mom_form %>%
+      split(.$hold_month) %>%
+      map_dfr(function(d) {
+        assign_2x3(d, "momentum", "momentum") %>%
+          transmute(ticker, month = hold_month, june_me, size, bucket)
+      })
+
+    mom_hold <- mom_assigned %>%
+      filter(!is.na(size), !is.na(bucket)) %>%
+      left_join(
+        mom_panel %>% select(ticker, month, ret),
+        by = c("ticker", "month")
+      ) %>%
+      filter(!is.na(ret))
+
+    mom_ports <- mom_hold %>%
+      group_by(month, size, bucket) %>%
+      summarise(
+        port_ret = sum(ret * june_me) / sum(june_me),
+        .groups = "drop"
+      ) %>%
+      mutate(port = paste0(size, bucket)) %>%
+      select(month, port, port_ret) %>%
+      pivot_wider(names_from = port, values_from = port_ret)
+
+    for (p in c("SL", "SN", "SH", "BL", "BN", "BH")) {
+      if (!p %in% names(mom_ports)) mom_ports[[p]] <- rep(NA_real_, nrow(mom_ports))
+    }
+
+    mom_factors <- mom_ports %>%
+      mutate(
+        wml = if_else(
+          !is.na(SL) & !is.na(SH) & !is.na(BL) & !is.na(BH),
+          (SH + BH) / 2 - (SL + BL) / 2,
+          NA_real_
+        )
+      ) %>%
+      select(month, wml)
+    momentum_series_status <- "built"
+  }
+}
+```
+
+```{r factor-plot, fig.cap="The chart shows cumulative returns for the five factors and for WML, the momentum factor from the robustness check. WML is not added to the main five-factor design, and it starts when the lagged returns exist. The dashed vertical lines mark November 2014, the Stock Connect launch, and April 2018, the 2018 listing regime. They do not show that either change caused the returns."}
 if (nrow(factor_window) >= 3) {
-  factor_window %>%
+  plot_factors <- factor_window %>%
     select(month, mkt_rf, smb, hml, rmw, cma) %>%
     pivot_longer(-month, names_to = "factor", values_to = "ret") %>%
     mutate(factor = recode(factor,
@@ -1238,9 +1406,51 @@ if (nrow(factor_window) >= 3) {
     )) %>%
     group_by(factor) %>%
     mutate(cum = cumprod(1 + replace_na(ret, 0)) - 1) %>%
-    ungroup() %>%
+    ungroup()
+
+  if (exists("mom_factors") && is.data.frame(mom_factors) &&
+      all(c("month", "wml") %in% names(mom_factors)) &&
+      any(!is.na(mom_factors$wml))) {
+    wml_plot <- mom_factors %>%
+      filter(!is.na(wml)) %>%
+      arrange(month) %>%
+      transmute(
+        month = as.Date(month),
+        factor = "WML",
+        ret = wml,
+        cum = cumprod(1 + wml) - 1
+      )
+    plot_factors <- bind_rows(plot_factors, wml_plot)
+  }
+
+  plot_factors %>%
     ggplot(aes(month, cum, colour = factor)) +
     geom_line() +
+    geom_vline(
+      xintercept = as.Date(c("2014-11-01", "2018-04-01")),
+      linetype = "dashed",
+      colour = "grey70"
+    ) +
+    annotate(
+      "text",
+      x = as.Date("2014-11-01"),
+      y = Inf,
+      label = "Stock Connect",
+      vjust = 1.4,
+      hjust = 1.05,
+      size = 3,
+      colour = "grey40"
+    ) +
+    annotate(
+      "text",
+      x = as.Date("2018-04-01"),
+      y = Inf,
+      label = "2018 listing regime",
+      vjust = 1.4,
+      hjust = -0.05,
+      size = 3,
+      colour = "grey40"
+    ) +
     scale_y_continuous(labels = percent) +
     labs(title = "Cumulative factor returns", x = NULL, y = "Cumulative return", colour = NULL) +
     theme_minimal()
@@ -1356,52 +1566,7 @@ if (nrow(factor_window) >= 12) {
 }
 ```
 
-The HML spanning regressions are ordinary least squares. Compared with HML on Mkt–RF and SMB, adding RMW alone raises the intercept from 0.47% (t = 1.88) to 0.59% (t = 2.36), while adjusted R² rises only from 0.007 to 0.022. Adding CMA alone lowers the intercept to 0.23% (t = 0.99) and raises adjusted R² to 0.145. With both RMW and CMA included, the intercept is 0.33% (t = 1.39) and adjusted R² is 0.152. The lower HML intercept is associated with CMA, not with RMW, and the intercept stays positive in every specification.
-
-## SMB spanning
-
-This section tests whether SMB is redundant once the other factors are included.
-
-```{r smb-spanning}
-if (nrow(factor_window) >= 12) {
-  smb_span1 <- lm(smb ~ mkt_rf + hml, data = factor_window)
-  smb_span2 <- lm(smb ~ mkt_rf + hml + rmw, data = factor_window)
-  smb_span3 <- lm(smb ~ mkt_rf + hml + cma, data = factor_window)
-  smb_span4 <- lm(smb ~ mkt_rf + hml + rmw + cma, data = factor_window)
-  s1 <- summary(smb_span1)$coefficients
-  s2 <- summary(smb_span2)$coefficients
-  s3 <- summary(smb_span3)$coefficients
-  s4 <- summary(smb_span4)$coefficients
-  tibble(
-    model = c(
-      "SMB ~ Mkt–RF + HML",
-      "SMB ~ Mkt–RF + HML + RMW",
-      "SMB ~ Mkt–RF + HML + CMA",
-      "SMB ~ Mkt–RF + HML + RMW + CMA"
-    ),
-    intercept = c(s1[1, 1], s2[1, 1], s3[1, 1], s4[1, 1]),
-    t_intercept = c(s1[1, 3], s2[1, 3], s3[1, 3], s4[1, 3]),
-    adj_r2 = c(
-      summary(smb_span1)$adj.r.squared,
-      summary(smb_span2)$adj.r.squared,
-      summary(smb_span3)$adj.r.squared,
-      summary(smb_span4)$adj.r.squared
-    )
-  ) %>%
-    mutate(intercept = percent(intercept, accuracy = 0.01),
-           t_intercept = round(t_intercept, 2),
-           adj_r2 = round(adj_r2, 3)) %>%
-    mutate(
-      intercept = sub("^-", "\u2212", intercept),
-      t_intercept = sub("^-", "\u2212", as.character(t_intercept))
-    ) %>%
-    kable(col.names = c("Model", "Intercept", "t-statistic", "adjusted R²"), caption = "SMB spanning regressions.")
-} else {
-  cat("SMB spanning requires a longer complete-factor sample (need ≥ 12 months).\n")
-}
-```
-
-The SMB spanning regressions are ordinary least squares. The intercept is −0.01% (t = −0.06) when SMB is regressed on Mkt–RF and HML, 0.19% (t = 0.87) when RMW is added, 0.07% (t = 0.34) when CMA is added, and 0.27% (t = 1.29) when both RMW and CMA are added. Adjusted R² is 0.001, 0.051, 0.040, and 0.091 in those four specifications. None of these intercepts has a t-statistic above 2 in absolute value.
+The HML spanning regressions are ordinary least squares. Compared with HML on Mkt–RF and SMB, adding RMW alone raises the intercept, and its t-statistic stays above 2, while adjusted R² rises. Adding CMA alone lowers the intercept, and its t-statistic falls below 2, and raises adjusted R². With both RMW and CMA included, the intercept is higher than in the baseline, and adjusted R² is the highest of the four specifications. The lower HML intercept is associated with CMA alone, not with RMW, and the intercept stays positive in every specification.
 
 ## GRS test
 
@@ -1474,17 +1639,13 @@ if (exists("port_ret") && nrow(factor_window) >= 12) {
 empty_port_notes %>% kable(col.names = c("Construction notes"), caption = "Sample window and empty-portfolio policy.")
 ```
 
-The factor-means and correlation tables in Section 4.2 show that RMW is the only factor mean with a t-statistic above 3. The 2×3 size–B/M excess-return and alpha tables in Section 4.3 show that small high book-to-market has the highest average excess return and the largest alpha t-statistic. The GRS table shows that the GRS statistic on these six portfolios is not identified by construction. In the spanning regressions, adding CMA alone lowers the HML intercept, while adding RMW alone raises it, and none of the SMB spanning intercepts has a t-statistic above 2 in absolute value.
+The factor-means and correlation tables in Section 4.2 show that RMW is the only factor mean with a t-statistic above 3. The 2×3 size–B/M excess-return and alpha tables in Section 4.3 show that small high book-to-market has the highest average excess return, and big low book-to-market has the largest alpha t-statistic. The GRS table shows that the GRS statistic on these six portfolios is not identified by construction. In the spanning regressions, adding CMA alone lowers the HML intercept, while adding RMW alone raises it.
 
-## Robustness
+# Robustness
 
-The full-sample factors remain the main result. The checks below are reported beside that sample, not instead of it. They report factor means and ordinary t-statistics only. They do not report subsample alphas. Significance is judged against 2.
+The full-sample factors remain the main result. The checks below are reported beside that sample, not instead of it. They report factor means and ordinary t-statistics. The momentum check also reports a spanning regression. They do not report subsample alphas. Significance is judged against 2.
 
-### HK$1 floor
-
-The HK$1 June price screen is a Hong Kong adaptation, not a Fama and French (2015) filter. It keeps very low-priced stocks, whose prices and returns can be noisy, out of the size, book-to-market, profitability, and investment sorts. This check asks whether that floor changes the factor means. The factors are rebuilt without the HK$1 June price screen. A valid June price and positive June volume are still required, and banks and non-positive book equity stay out of the book-to-market, profitability, and investment sorts. The no-floor rebuild chooses its own usable formation years, using the same rule: at least 30 stocks with size and B/M, and with OP, and not before the intended June 1997 formation. Every month in which the no-floor five factors are all available is kept.
-
-```{r robustness-price-floor}
+```{r robustness-helper}
 factor_stat_rows <- function(fw, design) {
   bind_rows(
     as_tibble_row(c(factor = "Mkt–RF", as.list(fstat(fw$mkt_rf)))),
@@ -1501,28 +1662,92 @@ factor_stat_rows <- function(fw, design) {
     select(design, factor, mean, t, n)
 }
 
-can_rebuild_no_floor <- exists("form") && exists("panel") && exists("rf_monthly") &&
-  exists("assign_2x3") && exists("avg_port") && exists("mean3") &&
-  exists("usable_years") && exists("factor_window") && nrow(factor_window) >= 3
+wml_stat_row <- function(wml, design) {
+  st <- fstat(wml)
+  tibble(
+    design = design,
+    factor = "WML",
+    mean = unname(st[["mean"]]),
+    t = unname(st[["t"]]),
+    n = as.integer(st[["n"]])
+  )
+}
 
-if (!can_rebuild_no_floor) {
-  cat("The HK$1-floor robustness check needs the WRDS cache. The monthly series were not computed.\n")
+wml_series_ready <- function() {
+  exists("mom_factors") && is.data.frame(mom_factors) &&
+    all(c("month", "wml") %in% names(mom_factors)) &&
+    any(!is.na(mom_factors$wml))
+}
+
+wml_overlap <- function(fw) {
+  fw %>%
+    inner_join(mom_factors %>% select(month, wml), by = "month") %>%
+    filter(!is.na(wml))
+}
+```
+
+## Other factors
+
+### Novy-Marx gross profitability
+
+The main profitability measure stays Fama-French operating profitability. This check rebuilds the factors with Novy-Marx gross profitability, (revenue − cost of goods sold) / total assets, using the same fiscal-year timing as the main operating-profitability sort: accounts for the fiscal year ending in calendar year $t-1$. June timing, the requirement of market equity for December of $t-1$ and for June of $t$, the 90% size rule, and the 30th and 70th percentiles from those big stocks stay the same. The screens stay the same, including positive book equity and the bank exclusion, so the comparison is about the profitability definition. This profitability measure also requires positive total assets and non-missing revenue and cost of goods sold. The rebuild chooses its own usable formation years, using the same rule: at least 60 stocks with size and B/M, and with Novy-Marx gross profitability, and not before the intended June 1997 formation. The rebuilt factor means are reported beside the main factor means. The rebuild may change RMW, and it may change SMB because SMB averages the size legs from the B/M, OP, and Inv sorts. HML and CMA stay the same unless the eligible set changes.
+
+**Screens.**
+
+1. Valid June month-end price and positive June volume, as in Section 3.1. No HK\$1 floor is applied.
+2. Market equity for December of $t-1$ and for June of $t$, as in the main book-to-market, profitability, and investment sorts.
+3. Banks, Compustat SIC 6000–6199, stay in the value-weighted market return and are excluded from the book-to-market, gross-profitability, and investment sorts and from those breakpoint samples.
+4. Positive book equity, so the screen matches the main profitability sort. Gross profitability also requires positive total assets and non-missing revenue and cost of goods sold.
+
+**Gross profitability.** Accounts for the fiscal year ending in calendar year $t-1$:
+
+$$
+\mathrm{GP}_{t-1} = \frac{\text{Revenue}_{t-1} - \text{COGS}_{t-1}}{\mathrm{AT}_{t-1}}.
+$$
+
+**Breakpoints and 2×3 portfolios.** The June rebalance, the 90% size rule, and the 30th and 70th percentiles from those big stocks stay the same as in Section 3.2. Low gross profitability is Weak, and high gross profitability is Robust. The rebuild chooses its own usable formation years: at least 60 stocks with size and B/M, and with Novy-Marx gross profitability, and not before the intended June 1997 formation.
+
+**Factor definitions.** Mkt–RF, SMB, HML, and CMA use the same definitions as in Section 3.3. The profitability factor uses the gross-profitability portfolios:
+
+$$
+\mathrm{RMW} = (\mathrm{SR}+\mathrm{BR})/2 - (\mathrm{SW}+\mathrm{BW})/2.
+$$
+
+```{r robustness-novy-marx}
+can_rebuild_novy_marx <- exists("form") && exists("panel") && exists("rf_monthly") &&
+  exists("chars") && exists("assign_2x3") && exists("avg_port") && exists("mean3") &&
+  exists("factor_stat_rows") && exists("factor_window") && nrow(factor_window) >= 3
+
+if (!can_rebuild_novy_marx) {
+  cat("The Novy-Marx gross-profitability robustness check needs the WRDS cache. The monthly series were not computed.\n")
 } else {
-  form_no_floor <- form %>%
-    mutate(
-      price_ok = !is.na(june_close),
-      sort_eligible_size = !is.na(june_close)
+  # Novy-Marx gross profitability: (revenue - cost of goods sold) / total assets.
+  # Same fiscal-year timing as the main OP sort. Positive book equity is required
+  # so the screen matches the main profitability sort. Also require positive
+  # total assets and non-missing revenue and cost of goods sold.
+  gp_chars <- chars %>%
+    transmute(
+      ticker,
+      fy = fiscal_year,
+      GP = if_else(
+        !is.na(rev) & !is.na(cogs) & !is.na(AT) & AT > 0 & !is.na(BE_raw) & BE_raw > 0,
+        (rev - cogs) / AT,
+        NA_real_
+      )
     )
 
-  build_ports_year_no_floor <- function(yr) {
-    d0 <- form_no_floor %>% filter(formation_year == yr, sort_eligible_size)
-    d_bm <- d0 %>% filter(price_ok, !is_bank, !is.na(BM), BM > 0)
-    d_op <- d0 %>% filter(price_ok, !is_bank, !is.na(OP))
-    d_inv <- d0 %>% filter(price_ok, !is_bank, !is.na(Inv))
+  form_gp <- form %>%
+    left_join(gp_chars, by = c("ticker", "fy"))
+
+  build_ports_year_gp <- function(yr) {
+    d0 <- form_gp %>% filter(formation_year == yr, sort_eligible_size)
+    d_bm <- d0 %>% filter(price_ok, has_dec_and_june_me, !is_bank, !is.na(BM), BM > 0)
+    d_op <- d0 %>% filter(price_ok, has_dec_and_june_me, !is_bank, !is.na(GP))
+    d_inv <- d0 %>% filter(price_ok, has_dec_and_june_me, !is_bank, !is.na(Inv))
 
     a_bm <- assign_2x3(d_bm, "BM", "BM") %>%
       transmute(ticker, formation_year = yr, size_bm = size, bm_bucket = bucket, june_me)
-    a_op <- assign_2x3(d_op, "OP", "OP") %>%
+    a_op <- assign_2x3(d_op, "GP", "GP") %>%
       transmute(ticker, formation_year = yr, size_op = size, op_bucket = bucket)
     a_inv <- assign_2x3(d_inv, "Inv", "Inv") %>%
       transmute(ticker, formation_year = yr, size_inv = size, inv_bucket = bucket)
@@ -1534,21 +1759,21 @@ if (!can_rebuild_no_floor) {
       left_join(a_inv, by = c("ticker", "formation_year"))
   }
 
-  formation_counts_no_floor <- form_no_floor %>%
+  formation_counts_gp <- form_gp %>%
     summarise(
       formation_year = first(formation_year),
-      n_BM = sum(price_ok & !is_bank & !is.na(BM) & BM > 0, na.rm = TRUE),
-      n_OP = sum(price_ok & !is_bank & !is.na(OP), na.rm = TRUE),
+      n_BM = sum(price_ok & has_dec_and_june_me & !is_bank & !is.na(BM) & BM > 0, na.rm = TRUE),
+      n_GP = sum(price_ok & has_dec_and_june_me & !is_bank & !is.na(GP), na.rm = TRUE),
       .by = formation_year
     ) %>%
     arrange(formation_year)
 
-  usable_years_no_floor <- formation_counts_no_floor %>%
-    filter(n_BM >= min_n, n_OP >= min_n) %>%
+  usable_years_gp <- formation_counts_gp %>%
+    filter(n_BM >= min_n, n_GP >= min_n) %>%
     pull(formation_year)
-  usable_years_no_floor <- usable_years_no_floor[usable_years_no_floor >= intended_formation_year]
+  usable_years_gp <- usable_years_gp[usable_years_gp >= intended_formation_year]
 
-  assignments_no_floor <- if (length(usable_years_no_floor) == 0) {
+  assignments_gp <- if (length(usable_years_gp) == 0) {
     tibble(
       ticker = character(), formation_year = integer(), june_me = double(),
       is_bank = logical(), size_bm = character(), bm_bucket = character(),
@@ -1556,10 +1781,10 @@ if (!can_rebuild_no_floor) {
       size_inv = character(), inv_bucket = character()
     )
   } else {
-    map_dfr(usable_years_no_floor, build_ports_year_no_floor)
+    map_dfr(usable_years_gp, build_ports_year_gp)
   }
 
-  hold_no_floor <- panel %>%
+  hold_gp <- panel %>%
     mutate(
       year = year(date),
       mon = month(date),
@@ -1568,8 +1793,8 @@ if (!can_rebuild_no_floor) {
     mutate(
       formation_year = if_else(mon >= 7, year, year - 1)
     ) %>%
-    filter(formation_year %in% usable_years_no_floor) %>%
-    left_join(assignments_no_floor, by = c("ticker", "formation_year")) %>%
+    filter(formation_year %in% usable_years_gp) %>%
+    left_join(assignments_gp, by = c("ticker", "formation_year")) %>%
     arrange(ticker, date) %>%
     group_by(ticker) %>%
     mutate(
@@ -1586,10 +1811,10 @@ if (!can_rebuild_no_floor) {
     ) %>%
     filter(!is.na(ret), !is.na(w_me), w_me > 0)
 
-  if (nrow(hold_no_floor) == 0) {
-    cat("The HK$1-floor robustness check has no holding-period months in the WRDS cache.\n")
+  if (nrow(hold_gp) == 0) {
+    cat("The Novy-Marx gross-profitability robustness check has no holding-period months in the WRDS cache.\n")
   } else {
-    mkt_nf <- hold_no_floor %>%
+    mkt_gp <- hold_gp %>%
       group_by(month) %>%
       summarise(
         mkt = sum(ret * w_me, na.rm = TRUE) / sum(w_me, na.rm = TRUE),
@@ -1599,95 +1824,110 @@ if (!can_rebuild_no_floor) {
       left_join(rf_monthly, by = "month") %>%
       mutate(mkt_rf = mkt - rf)
 
-    ports_bm_nf <- list(
-      SL = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "L"),
-      SN = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "N"),
-      SH = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "H"),
-      BL = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "L"),
-      BN = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "N"),
-      BH = avg_port(hold_no_floor %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "H")
+    ports_bm_gp <- list(
+      SL = avg_port(hold_gp %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "L"),
+      SN = avg_port(hold_gp %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "N"),
+      SH = avg_port(hold_gp %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "S", "H"),
+      BL = avg_port(hold_gp %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "L"),
+      BN = avg_port(hold_gp %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "N"),
+      BH = avg_port(hold_gp %>% filter(!is.na(size_bm)), "size_bm", "bm_bucket", "B", "H")
     )
-    ports_op_nf <- list(
-      SW = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "L"),
-      SN = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "N"),
-      SR = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "H"),
-      BW = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "L"),
-      BN = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "N"),
-      BR = avg_port(hold_no_floor %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "H")
+    ports_op_gp <- list(
+      SW = avg_port(hold_gp %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "L"),
+      SN = avg_port(hold_gp %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "N"),
+      SR = avg_port(hold_gp %>% filter(!is.na(size_op)), "size_op", "op_bucket", "S", "H"),
+      BW = avg_port(hold_gp %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "L"),
+      BN = avg_port(hold_gp %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "N"),
+      BR = avg_port(hold_gp %>% filter(!is.na(size_op)), "size_op", "op_bucket", "B", "H")
     )
-    ports_inv_nf <- list(
-      SC = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "L"),
-      SN = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "N"),
-      SA = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "H"),
-      BC = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "L"),
-      BN = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "N"),
-      BA = avg_port(hold_no_floor %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "H")
+    ports_inv_gp <- list(
+      SC = avg_port(hold_gp %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "L"),
+      SN = avg_port(hold_gp %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "N"),
+      SA = avg_port(hold_gp %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "S", "H"),
+      BC = avg_port(hold_gp %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "L"),
+      BN = avg_port(hold_gp %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "N"),
+      BA = avg_port(hold_gp %>% filter(!is.na(size_inv)), "size_inv", "inv_bucket", "B", "H")
     )
 
-    smb_bm_nf <- full_join(
-      mean3(ports_bm_nf$SL, ports_bm_nf$SN, ports_bm_nf$SH) %>% rename(small = ret),
-      mean3(ports_bm_nf$BL, ports_bm_nf$BN, ports_bm_nf$BH) %>% rename(big = ret),
+    smb_bm_gp <- full_join(
+      mean3(ports_bm_gp$SL, ports_bm_gp$SN, ports_bm_gp$SH) %>% rename(small = ret),
+      mean3(ports_bm_gp$BL, ports_bm_gp$BN, ports_bm_gp$BH) %>% rename(big = ret),
       by = "month"
     ) %>% mutate(smb_bm = small - big)
 
-    smb_op_nf <- full_join(
-      mean3(ports_op_nf$SW, ports_op_nf$SN, ports_op_nf$SR) %>% rename(small = ret),
-      mean3(ports_op_nf$BW, ports_op_nf$BN, ports_op_nf$BR) %>% rename(big = ret),
+    smb_op_gp <- full_join(
+      mean3(ports_op_gp$SW, ports_op_gp$SN, ports_op_gp$SR) %>% rename(small = ret),
+      mean3(ports_op_gp$BW, ports_op_gp$BN, ports_op_gp$BR) %>% rename(big = ret),
       by = "month"
     ) %>% mutate(smb_op = small - big)
 
-    smb_inv_nf <- full_join(
-      mean3(ports_inv_nf$SC, ports_inv_nf$SN, ports_inv_nf$SA) %>% rename(small = ret),
-      mean3(ports_inv_nf$BC, ports_inv_nf$BN, ports_inv_nf$BA) %>% rename(big = ret),
+    smb_inv_gp <- full_join(
+      mean3(ports_inv_gp$SC, ports_inv_gp$SN, ports_inv_gp$SA) %>% rename(small = ret),
+      mean3(ports_inv_gp$BC, ports_inv_gp$BN, ports_inv_gp$BA) %>% rename(big = ret),
       by = "month"
     ) %>% mutate(smb_inv = small - big)
 
-    hml_nf <- full_join(
-      full_join(ports_bm_nf$SH %>% rename(sh = ret),
-                ports_bm_nf$BH %>% rename(bh = ret), by = "month"),
-      full_join(ports_bm_nf$SL %>% rename(sl = ret),
-                ports_bm_nf$BL %>% rename(bl = ret), by = "month"),
+    hml_gp <- full_join(
+      full_join(ports_bm_gp$SH %>% rename(sh = ret),
+                ports_bm_gp$BH %>% rename(bh = ret), by = "month"),
+      full_join(ports_bm_gp$SL %>% rename(sl = ret),
+                ports_bm_gp$BL %>% rename(bl = ret), by = "month"),
       by = "month"
     ) %>%
       mutate(
         hml = if_else(rowSums(is.na(cbind(sh, bh, sl, bl))) > 0, NA_real_, (sh + bh) / 2 - (sl + bl) / 2)
       )
 
-    rmw_nf <- full_join(
-      full_join(ports_op_nf$SR %>% rename(sr = ret), ports_op_nf$BR %>% rename(br = ret), by = "month"),
-      full_join(ports_op_nf$SW %>% rename(sw = ret), ports_op_nf$BW %>% rename(bw = ret), by = "month"),
+    rmw_gp <- full_join(
+      full_join(ports_op_gp$SR %>% rename(sr = ret), ports_op_gp$BR %>% rename(br = ret), by = "month"),
+      full_join(ports_op_gp$SW %>% rename(sw = ret), ports_op_gp$BW %>% rename(bw = ret), by = "month"),
       by = "month"
     ) %>%
       mutate(rmw = if_else(rowSums(is.na(cbind(sr, br, sw, bw))) > 0, NA_real_, (sr + br) / 2 - (sw + bw) / 2))
 
-    cma_nf <- full_join(
-      full_join(ports_inv_nf$SC %>% rename(sc = ret), ports_inv_nf$BC %>% rename(bc = ret), by = "month"),
-      full_join(ports_inv_nf$SA %>% rename(sa = ret), ports_inv_nf$BA %>% rename(ba = ret), by = "month"),
+    cma_gp <- full_join(
+      full_join(ports_inv_gp$SC %>% rename(sc = ret), ports_inv_gp$BC %>% rename(bc = ret), by = "month"),
+      full_join(ports_inv_gp$SA %>% rename(sa = ret), ports_inv_gp$BA %>% rename(ba = ret), by = "month"),
       by = "month"
     ) %>%
       mutate(cma = if_else(rowSums(is.na(cbind(sc, bc, sa, ba))) > 0, NA_real_, (sc + bc) / 2 - (sa + ba) / 2))
 
-    factors_no_floor <- mkt_nf %>%
+    factors_gp <- mkt_gp %>%
       select(month, mkt_rf, rf, n_mkt) %>%
-      left_join(smb_bm_nf %>% select(month, smb_bm), by = "month") %>%
-      left_join(smb_op_nf %>% select(month, smb_op), by = "month") %>%
-      left_join(smb_inv_nf %>% select(month, smb_inv), by = "month") %>%
-      left_join(hml_nf %>% select(month, hml), by = "month") %>%
-      left_join(rmw_nf %>% select(month, rmw), by = "month") %>%
-      left_join(cma_nf %>% select(month, cma), by = "month") %>%
+      left_join(smb_bm_gp %>% select(month, smb_bm), by = "month") %>%
+      left_join(smb_op_gp %>% select(month, smb_op), by = "month") %>%
+      left_join(smb_inv_gp %>% select(month, smb_inv), by = "month") %>%
+      left_join(hml_gp %>% select(month, hml), by = "month") %>%
+      left_join(rmw_gp %>% select(month, rmw), by = "month") %>%
+      left_join(cma_gp %>% select(month, cma), by = "month") %>%
       mutate(
         smb = (smb_bm + smb_op + smb_inv) / 3,
         smb = if_else(is.na(smb_bm) | is.na(smb_op) | is.na(smb_inv), NA_real_, smb)
       ) %>%
       arrange(month)
 
-    factor_window_no_floor <- factors_no_floor %>%
+    factor_window_gp <- factors_gp %>%
       filter(!is.na(mkt_rf), !is.na(smb), !is.na(hml), !is.na(rmw), !is.na(cma))
 
-    bind_rows(
-      factor_stat_rows(factor_window, "Current design"),
-      factor_stat_rows(factor_window_no_floor, "Without HK$1 floor")
-    ) %>%
+    novy_rows <- bind_rows(
+      factor_stat_rows(factor_window, "Main design, Fama-French operating profitability"),
+      factor_stat_rows(factor_window_gp, "Novy-Marx gross profitability")
+    )
+    if (wml_series_ready()) {
+      main_wml <- wml_overlap(factor_window)
+      gp_wml <- wml_overlap(factor_window_gp)
+      novy_rows <- bind_rows(
+        factor_stat_rows(factor_window, "Main design, Fama-French operating profitability"),
+        if (nrow(main_wml) > 0) {
+          wml_stat_row(main_wml$wml, "Main design, Fama-French operating profitability")
+        },
+        factor_stat_rows(factor_window_gp, "Novy-Marx gross profitability"),
+        if (nrow(gp_wml) > 0) {
+          wml_stat_row(gp_wml$wml, "Novy-Marx gross profitability")
+        }
+      )
+    }
+    novy_rows %>%
       mutate(
         mean = percent(mean, accuracy = 0.01),
         t = round(t, 2)
@@ -1695,17 +1935,169 @@ if (!can_rebuild_no_floor) {
       select(design, factor, mean, t, n) %>%
       kable(
         col.names = c("Design", "Factor", "Mean", "t-statistic", "Months"),
-        caption = "Factor means and t-statistics with and without the HK$1 June price screen."
+        caption = "Factor means and t-statistics with Fama-French operating profitability and with Novy-Marx gross profitability."
       )
   }
 }
 ```
 
-Dropping the HK$1 floor leaves the sample at 353 months. The market and size premia stay about the same. HML becomes larger, and its t-statistic rises above 2. CMA becomes smaller, and its t-statistic stays below 2. RMW stays above 2.
+With Novy-Marx gross profitability, RMW and HML stay above 2, CMA falls below 2, and SMB stays below 2 in absolute value. WML has a t-statistic above 2 on the months where it overlaps the main design, and also on the months where it overlaps the Novy-Marx design. Those two WML rows use different months, and WML is not rebuilt with gross profitability.
 
-### Stock Connect and the 2018 listing regime
+### Momentum
+
+Momentum is a robustness check and is not added to the main five-factor design. This check constructs a monthly momentum factor following Kenneth French’s developed-market momentum construction, using this note’s size rule. The 2×3 size and momentum portfolios are formed at the end of month $t-1$ for the return in month $t$. Lagged momentum is the cumulative return over the 11 months from $t-12$ through $t-2$, the product of one plus each monthly return, minus one. Month $t-1$ is skipped. If any of those 11 months is missing, or its return is missing, lagged momentum is missing.
+
+Eligible stocks need positive market equity at the end of month $t-1$ and non-missing lagged momentum. Banks are included, and no HK\$1 floor is applied. Big stocks are the largest stocks whose cumulative formation-month market equity reaches 90% of that month’s eligible sample total, including the stock that crosses 90%; stocks with the same market equity stay on the same side. The momentum breakpoints are the 30th and 70th percentiles of lagged momentum among those big stocks. The six portfolios are value-weighted by formation-month market equity. WML is the average return of the small and big winner portfolios minus the average return of the small and big loser portfolios. Winners have high lagged momentum, and losers have low lagged momentum. A stock without a return in month $t$ does not contribute to that month’s portfolio return. If any of the four winner or loser portfolios has no return, WML is missing for that month.
+
+Prices are pulled from December 1996, so momentum starts when the lagged returns exist. WML is compared with the main five factors on the overlapping months with the complete five-factor sample. A spanning regression of WML on Mkt–RF, SMB, HML, RMW, and CMA shows whether the five factors absorb momentum.
+
+**Screens.**
+
+1. Positive market equity at the end of month $t-1$.
+2. Non-missing lagged momentum.
+3. Banks are included, and no HK\$1 floor is applied.
+
+**Lagged momentum.** The portfolios are formed at the end of month $t-1$ for the return in month $t$. Lagged momentum is the cumulative return from $t-12$ through $t-2$. Month $t-1$ is skipped. If any of those 11 months is missing, or its return is missing, lagged momentum is missing.
+
+$$
+\mathrm{Mom}_{t} = \prod_{k=2}^{12}(1+r_{t-k}) - 1.
+$$
+
+**Breakpoints and 2×3 portfolios.** Big stocks are the largest stocks whose cumulative formation-month market equity reaches 90% of that month’s eligible sample total, including the stock that crosses 90%. The momentum breakpoints are the 30th and 70th percentiles of lagged momentum among those big stocks. Low lagged momentum is the loser group, and high lagged momentum is the winner group. The six portfolios are value-weighted by formation-month market equity.
+
+**Factor definition.**
+
+$$
+\mathrm{WML} = (\mathrm{SH}+\mathrm{BH})/2 - (\mathrm{SL}+\mathrm{BL})/2.
+$$
+
+WML is missing for a month if any of the four winner or loser portfolios has no return. Momentum stays a robustness check and is not added to the main five-factor design.
+
+```{r robustness-momentum, results='asis'}
+if (!exists("momentum_series_status") || identical(momentum_series_status, "no_cache")) {
+  cat("The momentum robustness check needs the WRDS cache. The monthly series were not computed.\n")
+} else if (identical(momentum_series_status, "no_lags")) {
+  cat("The momentum robustness check was not computed because no months have the required lagged returns.\n")
+} else {
+
+    mom_overlap <- factor_window %>%
+      inner_join(mom_factors, by = "month") %>%
+      filter(
+        !is.na(wml), !is.na(mkt_rf), !is.na(smb), !is.na(hml),
+        !is.na(rmw), !is.na(cma)
+      ) %>%
+      arrange(month)
+
+    if (nrow(mom_overlap) == 0) {
+      cat("The momentum robustness check was not computed because there are no overlapping months with the complete five-factor sample.\n")
+    } else {
+      wml_stat <- fstat(mom_overlap$wml)
+      bind_rows(
+          factor_stat_rows(mom_overlap, "Main design, Fama-French operating profitability"),
+          tibble(
+            design = "Momentum",
+            factor = "WML",
+            mean = unname(wml_stat[["mean"]]),
+            t = unname(wml_stat[["t"]]),
+            n = as.integer(wml_stat[["n"]])
+          )
+        ) %>%
+          mutate(
+            mean = percent(mean, accuracy = 0.01),
+            t = round(t, 2)
+          ) %>%
+          select(design, factor, mean, t, n) %>%
+          kable(
+            col.names = c("Design", "Factor", "Mean", "t-statistic", "Months"),
+            caption = "Factor means and t-statistics for the main five factors and momentum on overlapping months."
+          ) %>%
+          cat(sep = "\n")
+      cat("\n\n")
+
+      if (nrow(mom_overlap) >= 12) {
+        span_mom <- lm(wml ~ mkt_rf + smb + hml + rmw + cma, data = mom_overlap)
+        s_mom <- summary(span_mom)
+        tibble(
+            model = "WML ~ Mkt–RF + SMB + HML + RMW + CMA",
+            intercept = unname(s_mom$coefficients["(Intercept)", 1]),
+            t_intercept = unname(s_mom$coefficients["(Intercept)", 3]),
+            adj_r2 = s_mom$adj.r.squared
+          ) %>%
+            mutate(
+              intercept = percent(intercept, accuracy = 0.01),
+              t_intercept = round(t_intercept, 2),
+              adj_r2 = round(adj_r2, 3)
+            ) %>%
+            mutate(
+              intercept = sub("^-", "\u2212", intercept),
+              t_intercept = sub("^-", "\u2212", as.character(t_intercept))
+            ) %>%
+            kable(
+              col.names = c("Model", "Intercept", "t-statistic", "adjusted R²"),
+              caption = "Momentum spanning regression."
+            ) %>%
+            cat(sep = "\n")
+      } else {
+        cat("The momentum spanning regression was not computed because it requires at least 12 overlapping months.\n")
+      }
+    }
+  }
+```
+
+On the overlapping months, WML has a t-statistic above 2. In the spanning regression, the intercept stays positive, but its t-statistic is below 2.
+
+## Different time periods
 
 Stock Connect changed who can trade Hong Kong stocks, and the 2018 listing regime changed which companies could list. These checks ask whether the factor means differ before and after each change.
+
+The complete-factor months are split at the November 2014 Stock Connect launch, and separately at 30 April 2018. These are two splits of the same full sample, not a split into three periods. The stretch from December 2014 through April 2018 is not a separate window, and the window after November 2014 overlaps the window after April 2018.
+
+Stock Connect: July 1997 to November 2014, and December 2014 to November 2026. Listing regime: July 1997 to April 2018, and May 2018 to November 2026. The factors in each window are the full-sample factors. They are not rebuilt.
+
+### Stock Connect
+
+```{r robustness-subperiods}
+if (!exists("factor_window") || nrow(factor_window) < 3) {
+  cat("The subsample robustness checks need the WRDS cache. The monthly series were not computed.\n")
+} else {
+  window_rows <- function(fw, start, end, window) {
+    sub <- fw %>% filter(month >= as.Date(start), month <= as.Date(end))
+    factor_stat_rows(sub, window)
+  }
+
+  stock_connect_rows <- bind_rows(
+    factor_stat_rows(factor_window, "July 1997 to November 2026"),
+    window_rows(factor_window, "1997-07-01", "2014-11-01", "July 1997 to November 2014"),
+    window_rows(factor_window, "2014-12-01", "2026-11-01", "December 2014 to November 2026")
+  )
+  if (wml_series_ready()) {
+    wml_window_row <- function(start, end, window) {
+      sub <- mom_factors %>%
+        filter(!is.na(wml), month >= as.Date(start), month <= as.Date(end))
+      if (nrow(sub) == 0) NULL else wml_stat_row(sub$wml, window)
+    }
+    stock_connect_rows <- bind_rows(
+      factor_stat_rows(factor_window, "July 1997 to November 2026"),
+      wml_window_row("1997-07-01", "2026-11-01", "July 1997 to November 2026"),
+      window_rows(factor_window, "1997-07-01", "2014-11-01", "July 1997 to November 2014"),
+      wml_window_row("1997-07-01", "2014-11-01", "July 1997 to November 2014"),
+      window_rows(factor_window, "2014-12-01", "2026-11-01", "December 2014 to November 2026"),
+      wml_window_row("2014-12-01", "2026-11-01", "December 2014 to November 2026")
+    )
+  }
+  stock_connect_rows %>%
+    mutate(
+      mean = percent(mean, accuracy = 0.01),
+      t = round(t, 2)
+    ) %>%
+    kable(
+      col.names = c("Window", "Factor", "Mean", "t-statistic", "Months"),
+      caption = "Factor means and t-statistics beside the full sample, split at Stock Connect."
+    )
+}
+```
+
+### The 2018 listing regime
 
 The 2018 listing regime is the package of Main Board rule changes that took effect on 30 April 2018. HKEX introduced it so that high-growth companies in emerging and innovative sectors could list in Hong Kong, including companies that had been listing in the United States instead. Before that, the market was concentrated in traditional industries. At the end of 2017, financials and property and construction together were over 43.3% of market capitalization and 41.7% of cash market turnover. Information technology, which HKEX treats as the only representative new-economy industry before 2018, was about 14.6% of market capitalization and 21.6% of turnover. HKEX also notes that, from 2008 to 2017, 81 Chinese new-economy companies large enough for a Main Board listing chose the US instead, and 39 of those had weighted voting rights.
 
@@ -1713,69 +2105,85 @@ The package added three chapters. Chapter 8A let innovative companies list with 
 
 The mix of listed companies then changed over the following years, not on the rule date itself. By the second anniversary, new-economy companies listed since the regime took effect were 17% of Hong Kong market capitalization. By the end of 2025, new-economy industries, meaning consumer discretionary, healthcare, and information technology, were 48.2% of market capitalization and 59.4% of cash market turnover, while financials and property and construction together were 27.4% of market capitalization and 18.3% of turnover. Later additions, such as SPACs and specialist technology companies under Chapter 18C, came after 2018 and are not part of that 30 April 2018 package.
 
-The complete-factor months are split at the November 2014 Stock Connect launch, and separately at 30 April 2018. These are two splits of the same full sample, not a split into three periods. The stretch from December 2014 through April 2018 is not a separate window, and the window after November 2014 overlaps the window after April 2018.
-
-Stock Connect: July 1997 to November 2014, and December 2014 to November 2026. Listing regime: July 1997 to April 2018, and May 2018 to November 2026. The factors in each window are the full-sample factors. They are not rebuilt.
-
-```{r robustness-subperiods}
-if (!exists("factor_window") || nrow(factor_window) < 3) {
-  cat("The subsample robustness checks need the WRDS cache. The monthly series were not computed.\n")
-} else {
-  window_rows <- function(fw, start, end, check, window) {
+```{r robustness-listing-regime}
+if (exists("factor_window") && nrow(factor_window) >= 3) {
+  window_rows <- function(fw, start, end, window) {
     sub <- fw %>% filter(month >= as.Date(start), month <= as.Date(end))
-    factor_stat_rows(sub, window) %>%
-      mutate(check = check) %>%
-      select(check, design, factor, mean, t, n)
+    factor_stat_rows(sub, window)
   }
 
-  bind_rows(
-    factor_stat_rows(factor_window, "July 1997 to November 2026") %>%
-      mutate(check = "Full sample") %>%
-      select(check, design, factor, mean, t, n),
-    window_rows(factor_window, "1997-07-01", "2014-11-01", "Stock Connect", "July 1997 to November 2014"),
-    window_rows(factor_window, "2014-12-01", "2026-11-01", "Stock Connect", "December 2014 to November 2026"),
-    window_rows(factor_window, "1997-07-01", "2018-04-01", "2018 listing regime", "July 1997 to April 2018"),
-    window_rows(factor_window, "2018-05-01", "2026-11-01", "2018 listing regime", "May 2018 to November 2026")
-  ) %>%
+  listing_regime_rows <- bind_rows(
+    factor_stat_rows(factor_window, "July 1997 to November 2026"),
+    window_rows(factor_window, "1997-07-01", "2018-04-01", "July 1997 to April 2018"),
+    window_rows(factor_window, "2018-05-01", "2026-11-01", "May 2018 to November 2026")
+  )
+  if (wml_series_ready()) {
+    wml_window_row <- function(start, end, window) {
+      sub <- mom_factors %>%
+        filter(!is.na(wml), month >= as.Date(start), month <= as.Date(end))
+      if (nrow(sub) == 0) NULL else wml_stat_row(sub$wml, window)
+    }
+    listing_regime_rows <- bind_rows(
+      factor_stat_rows(factor_window, "July 1997 to November 2026"),
+      wml_window_row("1997-07-01", "2026-11-01", "July 1997 to November 2026"),
+      window_rows(factor_window, "1997-07-01", "2018-04-01", "July 1997 to April 2018"),
+      wml_window_row("1997-07-01", "2018-04-01", "July 1997 to April 2018"),
+      window_rows(factor_window, "2018-05-01", "2026-11-01", "May 2018 to November 2026"),
+      wml_window_row("2018-05-01", "2026-11-01", "May 2018 to November 2026")
+    )
+  }
+  listing_regime_rows %>%
     mutate(
       mean = percent(mean, accuracy = 0.01),
       t = round(t, 2)
     ) %>%
     kable(
-      col.names = c("Check", "Window", "Factor", "Mean", "t-statistic", "Months"),
-      caption = "Factor means and t-statistics beside the full sample, split at Stock Connect and at the 2018 listing regime."
+      col.names = c("Window", "Factor", "Mean", "t-statistic", "Months"),
+      caption = "Factor means and t-statistics beside the full sample, split at the 2018 listing regime."
     )
 }
 ```
 
-In both splits, HML has a t-statistic below 2 before the change and above 2 after it, while RMW stays above 2 on both sides. SMB stays below 2 in absolute value in every window. These windows compare means. They do not show that either change caused the difference, and the later listing-regime window also overlaps the period after Stock Connect.
+In both splits, HML has a t-statistic below 2 before the change and above 2 after it. RMW stays above 2 on both sides of the Stock Connect split, and before the 2018 listing regime, but its t-statistic is below 2 after that regime. SMB stays below 2 in absolute value in every window. WML has a t-statistic below 2 before each change. After Stock Connect, its t-statistic is above 2, and after the 2018 listing regime it stays below 2. These windows compare means. They do not show that either change caused the difference, and the later listing-regime window also overlaps the period after Stock Connect.
 
 # Limitations
 
 This WRDS version uses Compustat Global for prices and annual accounts. The main limitations:
 
 1. **Sources.** Prices, annual accounts, and the security master are WRDS Compustat Global. The universe is the Compustat Global security master, including active and inactive securities. The risk-free rate is HKMA 1-month HIBOR. USD and CNY exchange rates convert book equity to HKD. Licensed WRDS extracts are cached locally under `data/` and are excluded from the public repository.
-2. **Delisted and inactive securities.** Delisted or inactive Hong Kong HKD ordinary shares are included from Compustat Global when they are Hong Kong ordinary shares (`exchg` 170 and `tpci` 0) and are not excluded by the GEM or RMB stock-code ranges. If a delisting return is unavailable, it is not invented. An inactive security contributes only its available consecutive monthly returns.
-3. **Coverage and timing.** Compustat Global may not contain every Hong Kong security that later delisted. Exchange code 170 does not separate GEM from the Main Board; the GEM and RMB exclusions use a numeric Compustat ticker when one is present. The accounting-period date is not a historical filing-publication date, so the June formation rule does not establish point-in-time availability of the accounts. The intended return-sample start is July 1997, formed in June 1997. Daily prices are pulled from June 1997, and annual fundamentals from 1994-01-01, because investment at the June 1997 formation uses assets for fiscal years ending in 1996 and 1995. July 1997 is not forced if that June formation is below the floor of 30 stocks with size and B/M, and with OP; the code then starts at the first later July that meets the floor.
-4. **Measurement.** Monthly shares outstanding are the last non-missing Compustat `CSHOC` within that calendar month, and market equity is that month’s raw close times that month’s shares. A missing month-end share count is not filled from a later month. Book equity is shareholders’ equity plus deferred taxes and investment tax credit, minus preferred stock, with the documented fallbacks. Book equity is converted to HKD with the USD and CNY exchange rates; other reporting currencies are left missing for B/M. Annual Compustat fundamentals are conventionally in millions of the reporting currency, while market equity is price times a share count. Book-to-market is used for within-year ranks, so a common millions scale does not change the breakpoints.
+2. **Delisted and inactive securities.** Delisted or inactive Hong Kong HKD ordinary shares are included from Compustat Global when they are Hong Kong ordinary shares (`exchg` 170 and `tpci` 0) and are not excluded by the GEM or RMB stock-code ranges. CRSP has no delisting returns for Hong Kong listings. If a delisting return is unavailable, it is not invented. An inactive security contributes only its available consecutive monthly returns.
+3. **Coverage and timing.** Compustat Global may not contain every Hong Kong security that later delisted. Exchange code 170 does not separate GEM from the Main Board; the GEM and RMB exclusions use a numeric Compustat ticker when one is present. The accounting-period date is not a historical filing-publication date, so the June formation rule does not establish point-in-time availability of the accounts. The intended return-sample start is July 1997, formed in June 1997. Daily prices are pulled from December 1996, and annual fundamentals from 1994-01-01, because investment at the June 1997 formation uses assets for fiscal years ending in 1996 and 1995. July 1997 is not forced if that June formation is below the floor of 60 stocks with size and B/M, and with OP; the code then starts at the first later July that meets the floor.
+4. **Measurement.** Monthly shares outstanding are the last non-missing Compustat `CSHOC` within that calendar month, and market equity is that month’s raw close times that month’s shares. A missing month-end share count is not filled from a later month. Book equity is shareholders’ equity plus deferred taxes and investment tax credit, minus preferred stock, with the documented fallbacks. Book equity is converted to HKD with the USD and CNY exchange rates; other reporting currencies are left missing for B/M. A missing reporting currency is also left missing for book equity in HKD and for B/M, and is not treated as HKD. Annual Compustat fundamentals are conventionally in millions of the reporting currency, while market equity is price times a share count. Book-to-market is used for within-year ranks, so a common millions scale does not change the breakpoints.
 
 5. **Portfolio weights.** This note does not estimate optimal portfolio weights for a combination of the factor portfolios.
 
 # Conclusion
 
-Over the complete five-factor sample of 353 months, from July 1997 to November 2026, the return sample starts in July 1997 because the June 1997 formation meets the floor of 30 stocks with size and B/M, and with OP. Inactive Compustat securities are included, and no delisting return is invented. RMW is the only factor mean with a t-statistic above 3 (0.59% per month, t = 3.24). HML is 0.49% (t = 1.98) and CMA is 0.37% (t = 1.93), both just under 2, and SMB is about zero (0.02%, t = 0.09). In the HML spanning regressions, adding RMW alone raises the intercept from 0.47% (t = 1.88) to 0.59% (t = 2.36), while adding CMA alone lowers it to 0.23% (t = 0.99). With both included, the intercept is 0.33% (t = 1.39) and stays positive. The SMB spanning intercepts range from −0.01% (t = −0.06) to 0.27% (t = 1.29), and none has a t-statistic above 2 in absolute value. Small high book-to-market has the highest average excess return, 0.78%, and the largest five-factor alpha t-statistic, 1.99. The GRS statistic on the six 2×3 size–B/M portfolios is not identified by construction. The size breakpoint is the median June market equity of the large-stock group.
+Over the complete five-factor sample of 353 months, from July 1997 to November 2026, the return sample starts in July 1997 because the June 1997 formation meets the floor of 60 stocks with size and B/M, and with OP. Inactive Compustat securities are included, and no delisting return is invented. RMW is 0.54% (t = 3.01), the only factor mean with a t-statistic above 3. HML is 0.50% (t = 2.03) and CMA is 0.50% (t = 2.78), both with t-statistics above 2, and SMB is about zero (−0.08%, t = −0.30). In the HML spanning regressions, adding RMW alone raises the intercept from 0.51% (t = 2.07) to 0.72% (t = 2.95), while adding CMA alone lowers it to 0.34% (t = 1.39). With both included, the intercept is 0.55% (t = 2.28) and stays positive. Small high book-to-market has the highest average excess return, 0.79%. Big low book-to-market has the largest five-factor alpha t-statistic, 2.11. The GRS statistic on the six 2×3 size–B/M portfolios is not identified by construction. Big is the top 90% of June market capitalization, Small is the bottom 10%, and the 30th and 70th percentiles are taken from those big stocks.
 
 # References
 
 Fama, E. F., and K. R. French. 2015. “A Five-Factor Asset Pricing Model.” *Journal of Financial Economics* 116 (1): 1–22.
 
+French, K. R. Description of Momentum Factors for Developed Markets. Kenneth R. French Data Library. https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/f-f_developed_mom.html
+
 Gibbons, M. R., S. A. Ross, and J. Shanken. 1989. “A Test of the Efficiency of a Given Portfolio.” *Econometrica* 57 (5): 1121–1152.
+
+Hong Kong Exchanges and Clearing. 2026. Consultation Paper: Listing Framework Competitiveness Review. March 2026. https://www.hkex.com.hk/-/media/HKEX-Market/News/Market-Consultations/2016-Present/March-2026-Competitiveness-Review/Consultation-Paper/cp202603.pdf
+
+Hong Kong Exchanges and Clearing. 2020. “HKEX Marks 2nd Anniversary of New Listing Regime.” 17 November 2020. https://www.hkex.com.hk/News/Media-Centre/Special/2nd-anniversary-of-new-listing-regime?sc_lang=en
+
+Hong Kong Exchanges and Clearing. 2018. “Hong Kong’s Listing Regime Enters New Era, Featuring Emerging and Innovative Firms.” 24 April 2018. https://www.hkex.com.hk/News/Regulatory-Announcements/2018/180424news?sc_lang=en
 
 Hong Kong Exchanges and Clearing. Stock Code Allocation Plan. https://www.hkex.com.hk/-/media/HKEX-Market/Products/Securities/Stock-Code-Allocation-Plan/scap.pdf
 
 Hong Kong Monetary Authority. Hong Kong Interbank Interest Rates (daily). https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/er-ir/hk-interbank-ir-daily
 
+Novy-Marx, R. 2013. “The Other Side of Value: The Gross Profitability Premium.” *Journal of Financial Economics* 108: 1–28.
+
 WRDS Compustat Global. https://wrds-www.wharton.upenn.edu/pages/grid-items/compustat-global-wrds-basics/
+
+Yahoo Finance. USD and CNY exchange rates.
 
 
 ```{r wrds-disconnect, include=FALSE}
